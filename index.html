@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Front Europa</title>
+<meta name="claude:search" content="Front Europa est un prototype de jeu de stratégie en temps réel en 3D dans le navigateur, dans la lignée des RTS classiques. Trois factions (OTAN, Russie, Chine) s'affrontent en Europe : on construit sa base, on extrait du pétrole, on produit fantassins, lance-roquettes, chars et artillerie. Le terrain se creuse sous les obus, les bâtiments et maisons s'effondrent en morceaux, les arbres tombent, avec météo variable et option sang et démembrement.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#14171a;--panel:#1d2226;--line:#333b41;--ink:#e6e3da;--dim:#9aa09c;--acc:#d4a23a;--team:#3d7ad6;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:15px/1.4 Barlow,system-ui,sans-serif;user-select:none;-webkit-user-select:none}
+h1,h2,h3,button,.c{font-family:'Barlow Condensed',Barlow,sans-serif}
+button{font:600 16px 'Barlow Condensed',sans-serif;color:var(--ink);background:#2a3036;border:1px solid #444d54;border-radius:4px;cursor:pointer;min-height:40px;padding:6px 12px}
+button:hover:not(:disabled){background:#353d44;border-color:#6b747a}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.42;cursor:not-allowed}
+#game{position:fixed;inset:0;display:block}
+#overlay{position:fixed;inset:0;pointer-events:none}
+/* ---------- menu ---------- */
+#menu{position:fixed;inset:0;display:grid;place-items:center;overflow:auto;padding:20px;
+  background:radial-gradient(ellipse at 30% 20%,#3a3f2e 0%,#1b1f1c 55%,#0f1112 100%)}
+#menu .box{width:min(980px,100%);display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:760px){#menu .box{grid-template-columns:minmax(0,1fr)}}
+#menu h1{font-size:clamp(44px,7vw,76px);line-height:.95;margin:0 0 6px;letter-spacing:.5px;color:#efe9d8}
+#menu h1 span{color:var(--acc)}
+#menu .lead{color:#bfc0b4;max-width:52ch;margin:0 0 18px;font-size:17px}
+.art{height:220px;border-radius:6px;overflow:hidden;position:relative;background:linear-gradient(#78909c,#a9b4a0 60%,#4d5a3a 61%,#3b4630)}
+.art svg{position:absolute;inset:0;width:100%;height:100%}
+.keys{font-size:14px;color:#aab0a8;margin-top:14px;columns:2;column-gap:20px}
+.keys b{color:#ddd6c2;font-weight:600}
+.opts h3{margin:14px 0 6px;font-size:15px;color:#c9c3b0;font-weight:600;letter-spacing:.3px}
+.row{display:flex;flex-wrap:wrap;gap:6px}
+.row button{flex:1 1 auto}
+.row button.on,.fac button.on{background:#3d4636;border-color:var(--acc);color:#fff}
+.fac{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.fac button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px;min-height:76px;text-align:left}
+.fac button i{display:block;width:100%;height:6px;border-radius:2px}
+.fac button small{font:400 13px Barlow,sans-serif;color:var(--dim)}
+#start{margin-top:18px;width:100%;min-height:54px;font-size:24px;background:var(--acc);color:#1b1a14;border-color:#e8bd5c}
+#start:hover{background:#e6b24a}
+label.tg{display:flex;gap:10px;align-items:center;cursor:pointer;font-size:15px;min-height:40px}
+label.tg input{width:20px;height:20px;accent-color:var(--acc)}
+/* ---------- HUD ---------- */
+#hud{display:none}
+#top{position:fixed;top:0;left:0;right:228px;height:40px;display:flex;align-items:center;gap:18px;padding:0 14px;background:linear-gradient(#0e1012ee,#0e101200);pointer-events:none;font-family:'Barlow Condensed';font-size:19px}
+#top .money{color:#f1d27a;font-weight:700}
+#top .fac{display:inline-flex;align-items:center;gap:8px}
+#top .fac i{width:14px;height:14px;border-radius:2px;background:var(--team)}
+#top .others{color:var(--dim);font-size:16px}
+#side{position:fixed;top:0;right:0;bottom:0;width:228px;background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;padding:10px;gap:8px;overflow:auto}
+#side h2{font-size:15px;margin:6px 0 0;color:var(--dim);font-weight:600;letter-spacing:.4px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.it{position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;min-height:70px;padding:6px 7px;text-align:left;overflow:hidden;font-size:15px;line-height:1.1}
+.it svg{width:34px;height:22px;opacity:.9}
+.it .cost{font:600 13px Barlow,sans-serif;color:#f1d27a}
+.it .q{position:absolute;top:4px;right:6px;background:var(--acc);color:#141414;border-radius:9px;padding:0 6px;font-size:13px}
+.it .pg{position:absolute;left:0;bottom:0;height:4px;background:var(--acc)}
+.it.arm{border-color:var(--acc);background:#3d4636}
+#info{min-height:96px;background:#171b1e;border:1px solid var(--line);border-radius:4px;padding:8px;font-size:14px}
+#info .n{font:700 18px 'Barlow Condensed';color:#fff}
+#info .bar{height:6px;background:#2b3135;border-radius:3px;margin:5px 0}
+#info .bar i{display:block;height:100%;border-radius:3px;background:#5fc25a}
+#info .sm{color:var(--dim);font-size:13px}
+#mini{position:fixed;left:10px;bottom:10px;width:190px;height:190px;border:2px solid #3e464c;border-radius:4px;background:#000;cursor:crosshair}
+#log{position:fixed;left:212px;bottom:12px;max-width:44ch;font:600 16px 'Barlow Condensed';color:#f0e8cf;text-shadow:0 1px 2px #000;pointer-events:none}
+#log div{animation:fade 5s forwards}
+@keyframes fade{0%,70%{opacity:1}100%{opacity:0}}
+#tools{display:flex;gap:6px;flex-wrap:wrap}
+#tools button{flex:1;min-height:36px;font-size:14px;padding:4px 6px}
+#end{position:fixed;inset:0;display:none;place-items:center;background:#000a}
+#end .card{background:var(--panel);border:1px solid var(--line);padding:28px 34px;border-radius:6px;text-align:center;width:min(420px,92vw)}
+#end h2{font-size:44px;margin:0 0 6px}
+#help{position:fixed;top:44px;left:12px;background:#0f1214e6;border:1px solid var(--line);border-radius:4px;padding:10px 14px;font-size:14px;display:none;max-width:340px}
+#help b{color:#ddd6c2}
+@media (max-width:700px){#side{width:170px}#top{right:170px;font-size:15px}#mini{width:120px;height:120px}#log{left:140px}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
+</head>
+<body>
+<div id="menu">
+  <div class="box">
+    <div>
+      <h1>FRONT <span>EUROPA</span></h1>
+      <p class="lead">Prototype de stratégie en temps réel. OTAN, Russie et Chine se disputent l'Europe : construis ta base, prends le pétrole, lève une armée et rase les bases adverses. Le sol se creuse sous les obus, les façades tombent, les forêts brûlent.</p>
+      <div class="art" aria-hidden="true">
+        <svg viewBox="0 0 400 220" preserveAspectRatio="xMidYMid slice">
+          <path d="M0 140 L40 120 L90 132 L150 104 L210 126 L270 98 L330 122 L400 110 L400 220 L0 220Z" fill="#56633f"/>
+          <g fill="#c9b99a"><rect x="230" y="108" width="34" height="34"/><rect x="270" y="116" width="26" height="26"/></g>
+          <g fill="#8c3b2a"><path d="M226 108 L247 88 L268 108Z"/><path d="M266 116 L283 100 L300 116Z"/></g>
+          <path d="M231 142 L231 128 L240 120 L246 130 L252 124 L262 142Z" fill="#3a3532"/>
+          <g fill="#2e4a2a"><path d="M20 150 L32 112 L44 150Z"/><path d="M50 156 L60 124 L70 156Z"/><path d="M350 140 L362 104 L374 140Z"/></g>
+          <g transform="translate(108 150)"><rect x="0" y="10" width="64" height="16" rx="3" fill="#2a2a2a"/><rect x="4" y="0" width="56" height="14" fill="#5e5a3c"/><rect x="18" y="-9" width="26" height="11" fill="#5e5a3c"/><rect x="44" y="-6" width="40" height="4" fill="#3a382a"/><rect x="2" y="2" width="56" height="3" fill="#d23a2f"/></g>
+          <circle cx="300" cy="60" r="26" fill="#f0a238" opacity=".85"/><circle cx="300" cy="60" r="14" fill="#fff2c6"/>
+          <g fill="#555" opacity=".7"><circle cx="292" cy="34" r="14"/><circle cx="276" cy="22" r="18"/><circle cx="256" cy="12" r="20"/></g>
+          <path d="M300 130 Q 320 40 360 30" stroke="#ffd27a" stroke-width="2" fill="none" stroke-dasharray="4 6"/>
+          <ellipse cx="120" cy="190" rx="34" ry="6" fill="#2a2420"/>
+        </svg>
+      </div>
+      <div class="keys">
+        <div><b>Clic gauche</b> sélectionner, glisser pour un cadre</div>
+        <div><b>Clic droit</b> déplacer / attaquer</div>
+        <div><b>Ctrl + clic droit</b> attaque en mouvement</div>
+        <div><b>Flèches, ZQSD, WASD, bords</b> caméra</div>
+        <div><b>Molette</b> zoom, <b>clic molette</b> rotation</div>
+        <div><b>Ctrl + 1-9</b> groupes, <b>X</b> stop, <b>H</b> base</div>
+      </div>
+    </div>
+    <div class="opts">
+      <h3>Faction</h3>
+      <div class="fac" id="o-faction"></div>
+      <h3>Taille de la carte</h3>
+      <div class="row" id="o-size"></div>
+      <h3>Météo et saison</h3>
+      <div class="row" id="o-weather"></div>
+      <h3>Difficulté de l'IA</h3>
+      <div class="row" id="o-difficulty"></div>
+      <h3>Contenu</h3>
+      <label class="tg"><input type="checkbox" id="o-gore" checked> Sang et démembrement</label>
+      <button id="start">Déployer</button>
+    </div>
+  </div>
+</div>
+
+<canvas id="game"></canvas>
+<canvas id="overlay"></canvas>
+<div id="hud">
+  <div id="top"><span class="fac"><i></i><b id="t-fac">OTAN</b></span><span class="money" id="t-money">$0</span><span id="t-inc">+0/s</span><span class="others" id="t-others"></span></div>
+  <div id="side">
+    <div id="tools"><button id="b-help" title="Commandes">Aide</button><button id="b-sound">Son</button><button id="b-menu">Menu</button></div>
+    <h2>Construction</h2>
+    <div class="grid" id="build"></div>
+    <h2>Infanterie</h2>
+    <div class="grid" id="prod-inf"></div>
+    <h2>Blindés</h2>
+    <div class="grid" id="prod-veh"></div>
+    <h2>Sélection</h2>
+    <div id="info"></div>
+  </div>
+  <canvas id="mini" width="190" height="190"></canvas>
+  <div id="log"></div>
+  <div id="help">
+    <b>Clic gauche</b> : sélectionner (double-clic : même type à l'écran)<br>
+    <b>Clic droit</b> : déplacer, attaquer, point de ralliement<br>
+    <b>Ctrl + clic droit</b> : attaque en mouvement<br>
+    <b>Flèches / ZQSD / WASD</b> : caméra, <b>molette</b> : zoom<br>
+    <b>Clic molette + glisser</b> : rotation<br>
+    <b>Ctrl+1-9</b> : créer un groupe, <b>1-9</b> : le rappeler<br>
+    <b>X</b> : stop, <b>H</b> : centrer sur la base, <b>Échap</b> : annuler<br>
+    Construis près de tes bâtiments. Les derricks se posent sur les taches de pétrole noires.
+  </div>
+</div>
+<div id="end"><div class="card"><h2 id="end-t">Victoire</h2><p id="end-p"></p><button id="end-b">Nouvelle partie</button></div></div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
