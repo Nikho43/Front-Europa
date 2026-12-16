@@ -1,14 +1,16 @@
 // Terrain : relief procédural, couleurs, lacs, routes, forêts, cratères, grille de navigation.
 import { G, rand, clamp } from './state.js';
 import { makeNoise } from './noise.js';
+import { patchMaterial } from './fow.js';
 
 const PALETTES = {
-  summer: { grassA: [0.31, 0.47, 0.19], grassB: [0.45, 0.56, 0.23], dirt: [0.48, 0.39, 0.27], rock: [0.47, 0.45, 0.42], sand: [0.70, 0.64, 0.46], canopy: [0x3f6b2a, 0x4d7a30, 0x2f5a25], water: 0x3b6a80 },
-  autumn: { grassA: [0.37, 0.38, 0.17], grassB: [0.48, 0.40, 0.18], dirt: [0.40, 0.31, 0.21], rock: [0.42, 0.41, 0.39], sand: [0.55, 0.50, 0.38], canopy: [0xa0521d, 0xc27c22, 0x6b6a2a], water: 0x3c5560 },
-  winter: { grassA: [0.88, 0.91, 0.94], grassB: [0.80, 0.84, 0.88], dirt: [0.62, 0.62, 0.62], rock: [0.52, 0.54, 0.57], sand: [0.75, 0.77, 0.80], canopy: [0x2c4a33, 0x34553a, 0x27402d], water: 0x5c7c8c },
+  // Palettes ternes, style plaine d'Europe de l'Est
+  summer: { grassA: [0.25, 0.29, 0.17], grassB: [0.33, 0.34, 0.21], dirt: [0.31, 0.26, 0.20], rock: [0.36, 0.35, 0.33], sand: [0.42, 0.39, 0.31], canopy: [0x4a5c3a, 0x56603c, 0x3c4a32], water: 0x2c383b },
+  autumn: { grassA: [0.31, 0.28, 0.17], grassB: [0.37, 0.31, 0.19], dirt: [0.27, 0.21, 0.16], rock: [0.34, 0.33, 0.31], sand: [0.38, 0.34, 0.27], canopy: [0x7a5a38, 0x8a683c, 0x5e5a38], water: 0x283234 },
+  winter: { grassA: [0.70, 0.71, 0.72], grassB: [0.62, 0.63, 0.64], dirt: [0.38, 0.36, 0.33], rock: [0.40, 0.41, 0.42], sand: [0.58, 0.58, 0.57], canopy: [0x34453a, 0x3c4e40, 0x2e3c33], water: 0x37444a },
 };
 
-export function createTerrain(size, groundType, seed) {
+export function createTerrain(size, groundType, seed, extraVillages = 0) {
   const THREE = G.THREE;
   const N = makeNoise(seed);
   const res = Math.round(size / 2);           // 2 unités par cellule
@@ -20,39 +22,56 @@ export function createTerrain(size, groundType, seed) {
   const waterLevel = -1.2;
 
   // Bases : 3 positions sur un cercle ; village au centre.
-  const baseR = size * 0.34;
+  const baseR = size * (size > 300 ? 0.37 : 0.34);
   const a0 = rand(0, Math.PI * 2);
   const bases = [0, 1, 2].map(i => {
     const a = a0 + (i * Math.PI * 2) / 3;
     return { x: Math.cos(a) * baseR, z: Math.sin(a) * baseR, a };
   });
-  const village = { x: rand(-8, 8), z: rand(-8, 8) };
+  const village = { x: rand(-8, 8), z: rand(-8, 8), size: 1 };
+  const rawHeight = (x, z) => {
+    let h = N.fbm(x * 0.009 + 10, z * 0.009 - 4, 5) * 16;
+    h += Math.abs(N.fbm(x * 0.02 + 3, z * 0.02 + 9, 3)) * 7 - 2 + 3.6;
+    const edge = Math.max(Math.abs(x), Math.abs(z)) / half;     // bords plus montagneux
+    h += Math.max(0, edge - 0.82) * 60;
+    return h;
+  };
+  // Villages secondaires : loin des bases et des autres villages, hors de l'eau
+  const villages = [village];
+  for (let k = 0; k < extraVillages; k++) {
+    for (let t = 0; t < 200; t++) {
+      const x = rand(-half * 0.78, half * 0.78), z = rand(-half * 0.78, half * 0.78);
+      if (bases.some(b => Math.hypot(b.x - x, b.z - z) < size * 0.16)) continue;
+      if (villages.some(v => Math.hypot(v.x - x, v.z - z) < size * 0.2)) continue;
+      if (rawHeight(x, z) < waterLevel + 1.5 || rawHeight(x, z) > 9) continue;
+      villages.push({ x, z, size: rand(0.5, 0.85) });
+      break;
+    }
+  }
   const flats = [
     ...bases.map(b => ({ x: b.x, z: b.z, r: 34, h: 2 })),
-    { x: village.x, z: village.z, r: 30, h: 1.5 },
+    ...villages.map(v => ({ x: v.x, z: v.z, r: 30 * Math.sqrt(v.size), h: v === village ? 1.5 : Math.max(1.2, rawHeight(v.x, v.z) * 0.6) })),
   ];
-  // Routes : chaque base vers le village + un anneau entre bases
+  // Routes : chaque base vers le village central, un anneau entre bases, chaque village vers son plus proche voisin
   const roads = bases.map(b => [b.x, b.z, village.x, village.z]);
   for (let i = 0; i < 3; i++) { const p = bases[i], q = bases[(i + 1) % 3]; roads.push([p.x * 0.8, p.z * 0.8, q.x * 0.8, q.z * 0.8]); }
+  for (const v of villages.slice(1)) {
+    const others = [...villages.filter(o => o !== v), ...bases].sort((a, b) => Math.hypot(a.x - v.x, a.z - v.z) - Math.hypot(b.x - v.x, b.z - v.z));
+    for (const o of others.slice(0, 2)) roads.push([v.x, v.z, o.x, o.z]);
+  }
   const segDist = (x, z, s) => {
     const [ax, az, bx, bz] = s, dx = bx - ax, dz = bz - az;
     const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1);
     return Math.hypot(x - ax - dx * t, z - az - dz * t);
   };
-  const roadDist = (x, z) => Math.min(...roads.map(s => segDist(x, z, s)));
+  const roadDist = (x, z) => { let m = Infinity; for (const s of roads) { const d = segDist(x, z, s); if (d < m) m = d; } return m; };
 
-  const rawHeight = (x, z) => {
-    let h = N.fbm(x * 0.009 + 10, z * 0.009 - 4, 5) * 16;
-    h += Math.abs(N.fbm(x * 0.02 + 3, z * 0.02 + 9, 3)) * 7 - 2;
-    const edge = Math.max(Math.abs(x), Math.abs(z)) / half;     // bords plus montagneux
-    h += Math.max(0, edge - 0.82) * 60;
-    return h;
-  };
   for (let j = 0; j < vpr; j++) for (let i = 0; i < vpr; i++) {
     const x = -half + i * step, z = -half + j * step;
     let h = rawHeight(x, z);
     for (const f of flats) {
       const d = Math.hypot(x - f.x, z - f.z);
+      if (d > f.r + 22) continue;
       const t = clamp((d - f.r) / 22, 0, 1);
       const s = t * t * (3 - 2 * t);
       h = f.h * (1 - s) + h * s;
@@ -70,8 +89,19 @@ export function createTerrain(size, groundType, seed) {
   const baseCol = new Float32Array(pos.count * 3);
   const scorch = new Float32Array(pos.count);
   for (let k = 0; k < pos.count; k++) pos.setY(k, H[k]);
-  geo.computeVertexNormals();
   const nrm = geo.attributes.normal;
+  // normales calculées directement depuis la grille de hauteurs (rapide, et partiellement après un cratère)
+  const calcNormals = (j0, j1) => {
+    const na = nrm.array;
+    for (let j = j0; j <= j1; j++) for (let i = 0; i < vpr; i++) {
+      const k = j * vpr + i;
+      const hl = H[j * vpr + Math.max(0, i - 1)], hr = H[j * vpr + Math.min(res, i + 1)];
+      const hu = H[Math.max(0, j - 1) * vpr + i], hd = H[Math.min(res, j + 1) * vpr + i];
+      let nx = hl - hr, ny = 2 * step, nz = hu - hd;
+      const l = Math.hypot(nx, ny, nz); na[k * 3] = nx / l; na[k * 3 + 1] = ny / l; na[k * 3 + 2] = nz / l;
+    }
+  };
+  calcNormals(0, res);
   for (let k = 0; k < pos.count; k++) {
     const x = pos.getX(k), z = pos.getZ(k), h = H[k];
     const slope = 1 - nrm.getY(k);
@@ -80,7 +110,7 @@ export function createTerrain(size, groundType, seed) {
     if (h < waterLevel + 0.8) c = mix(c, pal.sand, clamp((waterLevel + 0.8 - h) / 0.8, 0, 1));
     if (slope > 0.12) c = mix(c, pal.rock, clamp((slope - 0.12) * 5, 0, 1));
     const rd = roadDist(x, z);
-    if (rd < 3.2) c = mix(c, pal.dirt, clamp((3.2 - rd) / 1.5, 0, 1) * 0.9);
+    if (rd < 3.6) c = mix(c, pal.dirt, clamp((3.6 - rd) / 1.5, 0, 1) * 0.9);
     for (const f of flats.slice(0, 3)) {
       const d = Math.hypot(x - f.x, z - f.z);
       if (d < 26) c = mix(c, pal.dirt, clamp((26 - d) / 10, 0, 0.55) * (0.6 + 0.4 * g));
@@ -88,7 +118,7 @@ export function createTerrain(size, groundType, seed) {
     baseCol.set(c, k * 3); col.set(c, k * 3);
   }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const mat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }));
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   G.scene.add(mesh);
@@ -96,14 +126,14 @@ export function createTerrain(size, groundType, seed) {
   // Eau
   const water = new THREE.Mesh(
     new THREE.PlaneGeometry(size * 1.2, size * 1.2),
-    new THREE.MeshPhongMaterial({ color: pal.water, transparent: true, opacity: 0.8, shininess: 90, specular: 0x99aabb }),
+    patchMaterial(new THREE.MeshPhongMaterial({ color: pal.water, transparent: true, opacity: 0.88, shininess: 60, specular: 0x55606a })),
   );
   water.rotation.x = -Math.PI / 2; water.position.y = waterLevel;
   G.scene.add(water);
 
   const T = {
-    size, half, res, step, vpr, H, mesh, geo, waterLevel, bases, village, roads, pal,
-    roadDist, dirty: false,
+    size, half, res, step, vpr, H, mesh, geo, waterLevel, bases, village, villages, roads, pal,
+    roadDist, dirty: false, dj0: 1e9, dj1: -1,
     height(x, z) {
       const fx = clamp((x + half) / step, 0, res - 0.001), fz = clamp((z + half) / step, 0, res - 0.001);
       const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
@@ -128,13 +158,18 @@ export function createTerrain(size, groundType, seed) {
         col[k * 3 + 1] = baseCol[k * 3 + 1] * (1 - sc) + 0.13 * sc;
         col[k * 3 + 2] = baseCol[k * 3 + 2] * (1 - sc) + 0.11 * sc;
       }
-      this.dirty = true;
+      this.dirty = true; this.dj0 = Math.min(this.dj0, j0); this.dj1 = Math.max(this.dj1, j1);
     },
     update() {
       if (!this.dirty) return;
       this.dirty = false;
-      pos.needsUpdate = true; geo.attributes.color.needsUpdate = true;
-      geo.computeVertexNormals();
+      const j0 = Math.max(0, this.dj0 - 1), j1 = Math.min(res, this.dj1 + 1);
+      this.dj0 = 1e9; this.dj1 = -1;
+      calcNormals(j0, j1);
+      const start = j0 * vpr, count = (j1 - j0 + 1) * vpr;
+      for (const a of [pos, nrm, geo.attributes.color]) {
+        a.clearUpdateRanges(); a.addUpdateRange(start * 3, count * 3); a.needsUpdate = true;
+      }
     },
   };
 
@@ -170,15 +205,18 @@ export function createTerrain(size, groundType, seed) {
       G.oil.push({ x: b.x + Math.cos(a) * 24, z: b.z + Math.sin(a) * 24, taken: null });
     }
   }
-  for (let k = 0; k < 4; k++) {
+  const nOil = 4 + (villages.length - 1) * 2 + Math.round(size / 160);
+  for (let k = 0; k < nOil; k++) {
+    const v = k < 4 ? village : villages[1 + (k % Math.max(1, villages.length - 1))] || village;
     for (let tries = 0; tries < 40; tries++) {
-      const a = rand(0, Math.PI * 2), r = rand(36, size * 0.25);
-      const x = village.x + Math.cos(a) * r, z = village.z + Math.sin(a) * r;
+      const a = rand(0, Math.PI * 2), r = k < 4 + (villages.length - 1) * 2 ? rand(36, Math.min(80, size * 0.25)) : rand(30, size * 0.4);
+      const x = v.x + Math.cos(a) * r, z = v.z + Math.sin(a) * r;
+      if (!T.inside(x, z, 20) || bases.some(b => Math.hypot(b.x - x, b.z - z) < 50)) continue;
       if (T.height(x, z) > waterLevel + 0.6 && G.oil.every(o => Math.hypot(o.x - x, o.z - z) > 24)) { G.oil.push({ x, z, taken: null }); break; }
     }
   }
   for (const o of G.oil) {
-    const m = new THREE.Mesh(new THREE.CircleGeometry(3.2, 20), new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.85, depthWrite: false }));
+    const m = new THREE.Mesh(new THREE.CircleGeometry(3.2, 20), patchMaterial(new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.85, depthWrite: false })));
     m.rotation.x = -Math.PI / 2; m.position.set(o.x, T.height(o.x, o.z) + 0.08, o.z);
     G.scene.add(m); o.mark = m;
   }
@@ -203,7 +241,7 @@ function createForest(T, N, pal, groundType) {
     if (h < T.waterLevel + 0.6) continue;
     if (T.roadDist(x, z) < 5) continue;
     if (T.bases.some(b => Math.hypot(b.x - x, b.z - z) < 40)) continue;
-    if (Math.hypot(T.village.x - x, T.village.z - z) < 32) continue;
+    if (T.villages.some(v => Math.hypot(v.x - x, v.z - z) < 32 * Math.sqrt(v.size))) continue;
     if (G.oil.some(o => Math.hypot(o.x - x, o.z - z) < 7)) continue;
     const pine = groundType === 'winter' || Math.random() < 0.4;
     list.push({ x, z, s: rand(0.8, 1.35), r: rand(0, 6.28), pine, fall: 0, fallT: 0, ax: 0, az: 0, burnt: false });
@@ -212,15 +250,15 @@ function createForest(T, N, pal, groundType) {
   const pineGeo = new THREE.ConeGeometry(1.5, 4.5, 6); pineGeo.translate(0, 3.9, 0);
   const leafGeo = new THREE.IcosahedronGeometry(1.7, 0); leafGeo.translate(0, 3.4, 0);
   const pines = list.filter(t => t.pine), leafs = list.filter(t => !t.pine);
-  const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: 0x5a4030 }), list.length);
-  const pm = new THREE.InstancedMesh(pineGeo, new THREE.MeshLambertMaterial({ color: 0xffffff }), Math.max(1, pines.length));
-  const lm = new THREE.InstancedMesh(leafGeo, new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), Math.max(1, leafs.length));
+  const trunks = new THREE.InstancedMesh(trunkGeo, patchMaterial(new THREE.MeshLambertMaterial({ color: 0x3e3128 })), list.length);
+  const pm = new THREE.InstancedMesh(pineGeo, patchMaterial(new THREE.MeshLambertMaterial({ color: 0xffffff })), Math.max(1, pines.length));
+  const lm = new THREE.InstancedMesh(leafGeo, patchMaterial(new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true })), Math.max(1, leafs.length));
   for (const m of [trunks, pm, lm]) { m.castShadow = true; m.receiveShadow = false; G.scene.add(m); }
   pm.count = pines.length; lm.count = leafs.length;
   const c = new THREE.Color();
   const snowy = groundType === 'winter';
   list.forEach((t, i) => { t.ti = i; });
-  pines.forEach((t, i) => { t.mi = i; t.mesh = pm; c.setHex(snowy ? 0x8fa79a : pal.canopy[2]); c.offsetHSL(0, 0, rand(-0.04, 0.04)); pm.setColorAt(i, c); });
+  pines.forEach((t, i) => { t.mi = i; t.mesh = pm; c.setHex(snowy ? 0x7f8d84 : pal.canopy[2]); c.offsetHSL(0, 0, rand(-0.04, 0.04)); pm.setColorAt(i, c); });
   leafs.forEach((t, i) => { t.mi = i; t.mesh = lm; c.setHex(pal.canopy[i % 2]); c.offsetHSL(rand(-0.02, 0.02), 0, rand(-0.05, 0.05)); lm.setColorAt(i, c); });
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), sc = new THREE.Vector3();
   const setM = t => {
@@ -238,10 +276,21 @@ function createForest(T, N, pal, groundType) {
   for (const m of [trunks, pm, lm]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
 
   const falling = new Set();
+  // grille spatiale pour ne tester que les arbres proches
+  const GC = 16, gn = Math.ceil(T.size / GC), cells = new Map();
+  const ck = (x, z) => Math.floor((x + T.half) / GC) + Math.floor((z + T.half) / GC) * gn;
+  for (const t of list) { const k = ck(t.x, t.z); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(t); }
+  const near = (x, z, r) => {
+    const out = [];
+    const i0 = Math.floor((x - r + T.half) / GC), i1 = Math.floor((x + r + T.half) / GC);
+    const j0 = Math.floor((z - r + T.half) / GC), j1 = Math.floor((z + r + T.half) / GC);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const c = cells.get(i + j * gn); if (c) out.push(...c); }
+    return out;
+  };
   return {
     list,
     blast(x, z, r) {
-      for (const t of list) {
+      for (const t of near(x, z, r)) {
         const d = Math.hypot(t.x - x, t.z - z);
         if (d > r) continue;
         if (!t.burnt && d < r * 0.7) {
@@ -255,7 +304,7 @@ function createForest(T, N, pal, groundType) {
       }
     },
     crush(x, z, r) {      // un char écrase les arbres
-      for (const t of list) if (t.fallT === 0 && Math.abs(t.x - x) < r && Math.abs(t.z - z) < r && Math.hypot(t.x - x, t.z - z) < r) {
+      for (const t of near(x, z, r)) if (t.fallT === 0 && Math.abs(t.x - x) < r && Math.abs(t.z - z) < r && Math.hypot(t.x - x, t.z - z) < r) {
         t.ax = rand(-1, 1); t.az = rand(-1, 1); t.fallT = rand(1.4, 1.55); falling.add(t);
       }
     },

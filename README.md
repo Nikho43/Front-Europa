@@ -21,6 +21,9 @@ puis http://localhost:8080
 - Destruction : cratères qui déforment le terrain, façades et toits qui tombent en morceaux, ruines, arbres qui tombent et brûlent, épaves de chars.
 - Sang et démembrement (désactivable dans le menu).
 - Sons synthétisés en WebAudio.
+- v2 : cartes jusqu'à 800 unités de côté avec plusieurs villages, immeubles soviétiques, églises orthodoxes, usines désaffectées ;
+  ambiance sombre Europe de l'Est (5 météos dont crépuscule) ; brouillard de guerre ; héliport et hélicoptères d'attaque
+  (Apache, Ka-52, Z-10) ; traces de chenilles et de pas ; poteaux, hérissons antichars, caisses, fûts, épaves.
 
 ## Structure
 | Fichier | Rôle |
@@ -36,6 +39,8 @@ puis http://localhost:8080
 | `src/ai.js` | IA |
 | `src/ui.js` | Caméra, sélection, ordres, interface, minicarte |
 | `src/audio.js`, `src/weather.js` | Sons, pluie/neige |
+| `src/fow.js` | Brouillard de guerre |
+| `src/decor.js` | Décor instancié (poteaux, hérissons, caisses, épaves) |
 
 ## Suite possible
 Brouillard de guerre, plus d'unités (hélicoptères, génie), éditeur de cartes, multijoueur, puis portage vers Unreal Engine avec de vrais modèles.

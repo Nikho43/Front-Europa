@@ -2,9 +2,8 @@
 import { G, rand } from './state.js';
 import { explosion, tracer, muzzle, smokePuff, fireBurst, dust, kickBodies } from './effects.js';
 import { sfx } from './audio.js';
-import { distTo } from './entities.js';
-
-const armorOf = e => (e.isBuilding ? 'bld' : e.stats.armor);
+import { distTo, armorOf, aimY } from './entities.js';
+import { blastDecor } from './decor.js';
 
 function hitEntity(e, dmg, vs, src, cause, ix, iz) {
   if (!e || e.dead) return;
@@ -13,7 +12,7 @@ function hitEntity(e, dmg, vs, src, cause, ix, iz) {
 
 export function fire(src, t, s, mx, my, mz) {
   const T = G.terrain;
-  const ty = t.isBuilding ? t.y + Math.min(3, t.stats.h * 0.5) : T.groundY(t.x, t.z) + (t.stats.armor === 'veh' ? 1.3 : 1.1);
+  const ty = aimY(t);
   // point visé : pour un bâtiment, le bord le plus proche
   let tx = t.x, tz = t.z;
   if (t.isBuilding) {
@@ -72,7 +71,7 @@ export function updateProjectiles(dt) {
       if (k >= 1) done = true;
     } else {
       if (p.t && !p.t.dead && p.kind === 'rocket') {
-        p.tx = p.t.isBuilding ? p.tx : p.t.x; p.tz = p.t.isBuilding ? p.tz : p.t.z;
+        if (!p.t.isBuilding) { p.tx = p.t.x; p.tz = p.t.z; p.ty = aimY(p.t); }
       }
       const dx = p.tx - p.x, dy = p.ty - p.y, dz = p.tz - p.z, d = Math.hypot(dx, dy, dz);
       const st = p.speed * dt;
@@ -98,6 +97,7 @@ function impact(p) {
     splashDamage(p.x, p.z, 1.8, s.dmg * 0.3, p.src, 'rocket', p.t);
     if (onGround) T.crater(p.x, p.z, 1.4, 0.35);
     T.trees.blast(p.x, p.z, 2.5);
+    blastDecor(p.x, p.z, 2.5);
   } else if (p.kind === 'shell') {
     explosion(p.x, p.y - 0.5, p.z, 0.8);
     sfx('boomSmall', p.x, p.z, 0.8);
@@ -105,6 +105,7 @@ function impact(p) {
     splashDamage(p.x, p.z, s.splash || 3, s.dmg * 0.4, p.src, 'shell', p.t);
     if (onGround) T.crater(p.x, p.z, 2.2, 0.7);
     T.trees.blast(p.x, p.z, 4);
+    blastDecor(p.x, p.z, 4);
     kickBodies(p.x, p.z, 3.5, 7);
   } else {
     explosion(p.x, gy + 0.5, p.z, 1.6);
@@ -112,6 +113,7 @@ function impact(p) {
     splashDamage(p.x, p.z, s.splash || 6, s.dmg, p.src, 'artillery');
     T.crater(p.x, p.z, 4.2, 1.5);
     T.trees.blast(p.x, p.z, 8);
+    blastDecor(p.x, p.z, 8);
     kickBodies(p.x, p.z, 7, 12);
   }
 }
@@ -120,7 +122,7 @@ function impact(p) {
 export function splashDamage(x, z, r, dmg, src, cause, exclude) {
   const vs = src?.stats?.vs || { inf: 1, veh: 1, bld: 1 };
   for (const u of G.units) {
-    if (u.dead || u === exclude) continue;
+    if (u.dead || u === exclude || u.air) continue;
     const d = Math.hypot(u.x - x, u.z - z);
     if (d < r + u.stats.radius) hitEntity(u, dmg * (1 - d / (r + u.stats.radius + 0.01)) * (u.owner === src?.owner ? 0.5 : 1), vs, src, cause, x, z);
   }

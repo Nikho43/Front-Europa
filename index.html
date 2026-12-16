@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#14171a;--panel:#1d2226;--line:#333b41;--ink:#e6e3da;--dim:#9aa09c;--acc:#d4a23a;--team:#3d7ad6;color-scheme:dark}
+:root{--bg:#131414;--panel:#1b1d1c;--line:#323532;--ink:#dcd8cc;--dim:#8f918a;--acc:#a98a48;--team:#3d7ad6;color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:15px/1.4 Barlow,system-ui,sans-serif;user-select:none;-webkit-user-select:none}
 h1,h2,h3,button,.c{font-family:'Barlow Condensed',Barlow,sans-serif}
@@ -16,17 +16,18 @@ button{font:600 16px 'Barlow Condensed',sans-serif;color:var(--ink);background:#
 button:hover:not(:disabled){background:#353d44;border-color:#6b747a}
 button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 button:disabled{opacity:.42;cursor:not-allowed}
-#game{position:fixed;inset:0;display:block}
+#game{position:fixed;inset:0;display:block;filter:saturate(.82) contrast(1.06)}
+#vignette{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,transparent 55%,rgba(8,8,6,.55) 100%)}
 #overlay{position:fixed;inset:0;pointer-events:none}
 /* ---------- menu ---------- */
 #menu{position:fixed;inset:0;display:grid;place-items:center;overflow:auto;padding:20px;
-  background:radial-gradient(ellipse at 30% 20%,#3a3f2e 0%,#1b1f1c 55%,#0f1112 100%)}
+  background:radial-gradient(ellipse at 30% 20%,#33342c 0%,#1a1b19 55%,#0d0e0e 100%)}
 #menu .box{width:min(980px,100%);display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:start}
 @media(max-width:760px){#menu .box{grid-template-columns:minmax(0,1fr)}}
 #menu h1{font-size:clamp(44px,7vw,76px);line-height:.95;margin:0 0 6px;letter-spacing:.5px;color:#efe9d8}
 #menu h1 span{color:var(--acc)}
 #menu .lead{color:#bfc0b4;max-width:52ch;margin:0 0 18px;font-size:17px}
-.art{height:220px;border-radius:6px;overflow:hidden;position:relative;background:linear-gradient(#78909c,#a9b4a0 60%,#4d5a3a 61%,#3b4630)}
+.art{height:220px;border-radius:6px;overflow:hidden;position:relative;background:linear-gradient(#55595a,#7c7f78 60%,#3e4232 61%,#30342a)}
 .art svg{position:absolute;inset:0;width:100%;height:100%}
 .keys{font-size:14px;color:#aab0a8;margin-top:14px;columns:2;column-gap:20px}
 .keys b{color:#ddd6c2;font-weight:600}
@@ -38,8 +39,8 @@ button:disabled{opacity:.42;cursor:not-allowed}
 .fac button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px;min-height:76px;text-align:left}
 .fac button i{display:block;width:100%;height:6px;border-radius:2px}
 .fac button small{font:400 13px Barlow,sans-serif;color:var(--dim)}
-#start{margin-top:18px;width:100%;min-height:54px;font-size:24px;background:var(--acc);color:#1b1a14;border-color:#e8bd5c}
-#start:hover{background:#e6b24a}
+#start{margin-top:18px;width:100%;min-height:54px;font-size:24px;background:var(--acc);color:#151410;border-color:#c4a45e}
+#start:hover{background:#b9995a}
 label.tg{display:flex;gap:10px;align-items:center;cursor:pointer;font-size:15px;min-height:40px}
 label.tg input{width:20px;height:20px;accent-color:var(--acc)}
 /* ---------- HUD ---------- */
@@ -118,12 +119,14 @@ label.tg input{width:20px;height:20px;accent-color:var(--acc)}
       <div class="row" id="o-difficulty"></div>
       <h3>Contenu</h3>
       <label class="tg"><input type="checkbox" id="o-gore" checked> Sang et démembrement</label>
+      <label class="tg"><input type="checkbox" id="o-fow" checked> Brouillard de guerre</label>
       <button id="start">Déployer</button>
     </div>
   </div>
 </div>
 
 <canvas id="game"></canvas>
+<div id="vignette"></div>
 <canvas id="overlay"></canvas>
 <div id="hud">
   <div id="top"><span class="fac"><i></i><b id="t-fac">OTAN</b></span><span class="money" id="t-money">$0</span><span id="t-inc">+0/s</span><span class="others" id="t-others"></span></div>
@@ -135,6 +138,8 @@ label.tg input{width:20px;height:20px;accent-color:var(--acc)}
     <div class="grid" id="prod-inf"></div>
     <h2>Blindés</h2>
     <div class="grid" id="prod-veh"></div>
+    <h2>Aviation</h2>
+    <div class="grid" id="prod-air"></div>
     <h2>Sélection</h2>
     <div id="info"></div>
   </div>

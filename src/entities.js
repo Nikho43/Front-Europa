@@ -1,10 +1,10 @@
 // Unités et bâtiments : déplacement, combat, production, destruction.
 import { G, rand, clamp } from './state.js';
-import { FACTIONS, BUILDINGS, unitStats } from './config.js';
-import { makeSoldier, makeVehicle, makeStructure, makeRing, mat } from './models.js';
-import { findPath } from './pathfinding.js';
+import { FACTIONS, BUILDINGS, PROPS, unitStats } from './config.js';
+import { makeSoldier, makeVehicle, makeHeli, makeStructure, makeRing, mat } from './models.js';
+import { requestPath } from './pathfinding.js';
 import { fire, splashDamage } from './combat.js';
-import { explosion, throwBody, bloodDecal, bloodSpray, addEmitter, smokePuff, dust, fireBurst } from './effects.js';
+import { explosion, throwBody, bloodDecal, bloodSpray, addEmitter, smokePuff, dust, fireBurst, addTrack } from './effects.js';
 import { sfx } from './audio.js';
 
 const TAU = Math.PI * 2;
@@ -17,6 +17,14 @@ export function distTo(e, x, z) {
   }
   return Math.max(0, Math.hypot(e.x - x, e.z - z) - e.stats.radius);
 }
+export const armorOf = e => (e.isBuilding ? 'bld' : e.stats.armor);
+export function canHit(src, t) { return (src.stats.vs?.[armorOf(t)] ?? 1) > 0; }
+// hauteur visée sur une cible
+export function aimY(t) {
+  if (t.isBuilding) return t.y + Math.min(3, t.stats.h * 0.5);
+  if (t.air) return t.y - 0.5;
+  return G.terrain.groundY(t.x, t.z) + (t.vehicle ? 1.3 : 1.1);
+}
 
 // ===================== UNITÉS =====================
 export class Unit {
@@ -27,7 +35,9 @@ export class Unit {
     this.hp = this.maxHp = this.stats.hp;
     this.x = x; this.z = z; this.heading = rand(0, TAU); this.turretA = this.heading;
     this.vehicle = this.stats.armor === 'veh';
-    this.mesh = this.vehicle ? makeVehicle(F, kind) : makeSoldier(F, kind);
+    this.air = this.stats.armor === 'air';
+    this.mesh = this.air ? makeHeli(F, P.faction) : this.vehicle ? makeVehicle(F, kind) : makeSoldier(F, kind);
+    this.y = G.terrain.groundY(x, z) + (this.air ? 2 : 0); this.tilt = 0; this.trackD = 0;
     this.ring = makeRing(this.stats.radius + 0.4, 0x5dff6a); this.ring.visible = false; this.ring.position.y = 0.12;
     this.mesh.add(this.ring);
     G.scene.add(this.mesh);
@@ -39,6 +49,14 @@ export class Unit {
   }
   place() {
     const T = G.terrain, y = T.groundY(this.x, this.z);
+    if (this.air) {
+      this.mesh.position.set(this.x, this.y + Math.sin(G.time * 1.7 + this.id) * 0.25, this.z);
+      this.mesh.rotation.order = 'YXZ';
+      this.mesh.rotation.set(this.tilt, this.heading, 0);
+      const r = this.mesh.userData.rotors; if (r) r.forEach((m, k) => (m.rotation.y += (k % 2 ? -0.9 : 0.9)));
+      const tr = this.mesh.userData.tail; if (tr) tr.rotation.x += 1.2;
+      return;
+    }
     this.mesh.position.set(this.x, y, this.z);
     this.mesh.rotation.set(0, this.heading, 0);
     if (this.vehicle) {
@@ -50,22 +68,29 @@ export class Unit {
       this.mesh.userData.turret.rotation.y = this.turretA - this.heading;
     }
   }
+  setPath(x, z) {
+    if (this.air) { this.path = [[x, z]]; return; }
+    requestPath(this, x, z);
+  }
   moveTo(x, z, keepTarget = false) {
-    this.path = findPath(this.x, this.z, x, z);
+    this.path = [];
+    this.setPath(x, z);
     this.dest = [x, z];
     if (!keepTarget) { this.target = null; this.order = 'move'; this.amove = null; }
     this.stucks = 0;
   }
   amoveTo(x, z) { this.moveTo(x, z); this.order = 'amove'; this.amove = [x, z]; }
-  attack(t) { this.amove = null; this.target = t; this.order = 'attack'; this.path = []; this.repath = 0; }
+  attack(t) {
+    if (!canHit(this, t)) { this.moveTo(t.x, t.z); return; }
+    this.amove = null; this.target = t; this.order = 'attack'; this.path = []; this.repath = 0; }
   stop() { this.path = []; this.target = null; this.order = 'idle'; this.amove = null; }
 
   findTarget(radius) {
     let best = null, bd = radius;
-    for (const u of G.units) if (u.owner !== this.owner && !u.dead) {
+    for (const u of G.units) if (u.owner !== this.owner && !u.dead && canHit(this, u)) {
       const d = distTo(u, this.x, this.z); if (d < bd) { bd = d; best = u; }
     }
-    if (!best) for (const b of G.buildings) if (b.owner !== this.owner && b.owner >= 0 && !b.dead) {
+    if (!best && canHit(this, { isBuilding: true })) for (const b of G.buildings) if (b.owner !== this.owner && b.owner >= 0 && !b.dead) {
       const d = distTo(b, this.x, this.z); if (d < bd) { bd = d; best = b; }
     }
     return best;
@@ -76,7 +101,7 @@ export class Unit {
     this.cd -= dt;
     if (this.target && this.target.dead) this.target = null;
     if (!this.target && (this.order === 'attack' || this.order === 'engage')) {
-      if (this.amove) { this.path = findPath(this.x, this.z, this.amove[0], this.amove[1]); this.order = 'amove'; }
+      if (this.amove) { this.setPath(this.amove[0], this.amove[1]); this.order = 'amove'; }
       else { this.order = 'idle'; this.path = []; }
     }
 
@@ -101,12 +126,15 @@ export class Unit {
           if (this.order === 'engage' && d > s.range + (this.amove ? 25 : 10)) { this.target = null; }
           else {
             this.repath -= dt;
-            if (this.repath <= 0 || !this.path.length) {
-              this.repath = 1.2;
+            if ((this.repath <= 0 || !this.path.length) && !this.pathPending) {
+              this.repath = this.air ? 0.3 : 1.5;
               if (s.minRange && d < s.minRange) {
                 const a = Math.atan2(this.x - t.x, this.z - t.z);
-                this.path = findPath(this.x, this.z, this.x + Math.sin(a) * 12, this.z + Math.cos(a) * 12);
-              } else this.path = findPath(this.x, this.z, t.x, t.z);
+                this.setPath(this.x + Math.sin(a) * 12, this.z + Math.cos(a) * 12);
+              } else if (this.air) {
+                const a = Math.atan2(this.x - t.x, this.z - t.z), r = s.range * 0.8;
+                this.setPath(t.x + Math.sin(a) * r, t.z + Math.cos(a) * r);
+              } else this.setPath(t.x, t.z);
             }
             wantMove = true;
           }
@@ -114,7 +142,10 @@ export class Unit {
       }
       if (inRange) {
         const want = Math.atan2(t.x - this.x, t.z - this.z);
-        if (this.vehicle) {
+        if (this.air) {
+          this.heading += clamp(angDiff(this.heading, want), -dt * 2.5, dt * 2.5);
+          if (Math.abs(angDiff(this.heading, want)) < 0.2 && this.cd <= 0) this.shoot(t);
+        } else if (this.vehicle) {
           this.turretA += clamp(angDiff(this.turretA, want), -dt * 2.2, dt * 2.2);
           if (Math.abs(angDiff(this.turretA, want)) < 0.12 && this.cd <= 0) this.shoot(t);
         } else if (!wantMove) {
@@ -139,14 +170,16 @@ export class Unit {
         if (!this.path.length && (this.order === 'move' || this.order === 'amove')) { this.order = 'idle'; this.amove = null; }
       } else {
         const want = Math.atan2(dx, dz);
-        const turn = this.vehicle ? 2.4 : 9;
+        const turn = this.air ? 2 : this.vehicle ? 2.4 : 9;
         const da = angDiff(this.heading, want);
         this.heading += clamp(da, -dt * turn, dt * turn);
-        const align = this.vehicle ? Math.max(0, Math.cos(da)) : 1;
+        const align = this.vehicle ? Math.max(0, Math.cos(da)) : this.air ? 0.35 + 0.65 * Math.max(0, Math.cos(da)) : 1;
         const sp = s.speed * align * (this.hp < this.maxHp * 0.3 && this.vehicle ? 0.7 : 1);
         const nx = this.x + Math.sin(this.heading) * sp * dt, nz = this.z + Math.cos(this.heading) * sp * dt;
+        const ox = this.x, oz = this.z;
         this.tryMove(nx, nz);
         this.moving = sp > 0.1;
+        this.leaveTracks(Math.hypot(this.x - ox, this.z - oz));
       }
       // anti-blocage
       this.stuckT += dt;
@@ -154,14 +187,21 @@ export class Unit {
         if (Math.hypot(this.x - this.lastX, this.z - this.lastZ) < 0.4) {
           this.stucks++;
           if (this.stucks > 3) { this.path = []; if (this.order === 'move' || this.order === 'amove') { this.order = 'idle'; this.amove = null; } }
-          else if (this.dest && (this.order === 'move' || this.order === 'amove')) this.path = findPath(this.x, this.z, this.dest[0], this.dest[1]);
+          else if (this.dest && (this.order === 'move' || this.order === 'amove')) this.setPath(this.dest[0], this.dest[1]);
         }
         this.stuckT = 0; this.lastX = this.x; this.lastZ = this.z;
       }
     }
 
+    // altitude des hélicoptères
+    if (this.air) {
+      const T = G.terrain, want = Math.max(T.groundY(this.x, this.z), T.groundY(this.x + Math.sin(this.heading) * 8, this.z + Math.cos(this.heading) * 8)) + s.alt;
+      this.y += clamp(want - this.y, -dt * 6, dt * 8);
+      this.tilt += ((this.moving ? 0.22 : 0) - this.tilt) * Math.min(1, dt * 3);
+    }
     // animation
-    if (!this.vehicle) {
+    if (this.air) { /* rotors dans place() */ }
+    else if (!this.vehicle) {
       const P = this.mesh.userData.parts;
       if (this.moving) {
         this.walk += dt * 11;
@@ -175,8 +215,24 @@ export class Unit {
     this.place();
   }
 
+  leaveTracks(d) {
+    if (this.air || d <= 0) return;
+    this.trackD += d;
+    const step = this.vehicle ? 0.9 : 0.75;
+    if (this.trackD < step) return;
+    this.trackD = 0;
+    const sx = Math.cos(this.heading), sz = -Math.sin(this.heading);   // vecteur latéral
+    if (this.vehicle) {
+      for (const side of [-1.25, 1.25]) addTrack(this.x + sx * side, this.z + sz * side, this.heading, 0.7, 1.35, this.kind === 'arty' ? 45 : 40);
+    } else {
+      this.foot = -(this.foot || 0.12);
+      addTrack(this.x + sx * this.foot, this.z + sz * this.foot, this.heading, 0.22, 0.38, 16);
+    }
+  }
+
   tryMove(nx, nz) {
     const T = G.terrain;
+    if (this.air) { this.x = clamp(nx, -T.half + 6, T.half - 6); this.z = clamp(nz, -T.half + 6, T.half - 6); return true; }
     const [i, j] = T.cellOf(nx, nz);
     if (T.walkable(i, j)) { this.x = nx; this.z = nz; return true; }
     // glisser le long de l'obstacle
@@ -191,7 +247,10 @@ export class Unit {
     this.cd = s.cd * rand(0.9, 1.15);
     const h = G.terrain.groundY(this.x, this.z);
     let mx, my, mz;
-    if (this.vehicle) {
+    if (this.air) {
+      this.side = -(this.side || 1);
+      mx = this.x + Math.sin(this.heading) * 1.5 + Math.cos(this.heading) * this.side * 1.4; mz = this.z + Math.cos(this.heading) * 1.5 - Math.sin(this.heading) * this.side * 1.4; my = this.y - 0.6;
+    } else if (this.vehicle) {
       const L = this.kind === 'arty' ? 6.5 : 5;
       mx = this.x + Math.sin(this.turretA) * L; mz = this.z + Math.cos(this.turretA) * L; my = h + (this.kind === 'arty' ? 3.6 : 1.7);
     } else {
@@ -203,7 +262,7 @@ export class Unit {
   takeDamage(dmg, src, cause, ix, iz) {
     if (this.dead) return;
     this.hp -= dmg;
-    if (!this.vehicle && cause === 'bullet') bloodSpray(this.x, G.terrain.height(this.x, this.z) + 1.3, this.z, 4, (this.x - ix) * 0.3, (this.z - iz) * 0.3);
+    if (!this.vehicle && !this.air && cause === 'bullet') bloodSpray(this.x, G.terrain.height(this.x, this.z) + 1.3, this.z, 4, (this.x - ix) * 0.3, (this.z - iz) * 0.3);
     if (src && src.owner !== this.owner && !this.target && this.order !== 'move' && !src.dead) {
       if (distTo(src, this.x, this.z) <= this.stats.range + 12) { this.target = src; if (this.order === 'idle' || this.order === 'amove') { this.order = 'engage'; this.repath = 0; } }
     }
@@ -215,6 +274,22 @@ export class Unit {
     G.selection.delete(this);
     this.ring.visible = false;
     const T = G.terrain, y = T.height(this.x, this.z);
+    if (this.air) {
+      // l'hélicoptère part en vrille et s'écrase
+      explosion(this.x, this.y, this.z, 0.8);
+      sfx('boom', this.x, this.z, 0.8);
+      const char = mat(0x1d1b19);
+      this.mesh.traverse(o => { if (o.isMesh) o.material = char; });
+      const hx = Math.sin(this.heading) * 6, hz = Math.cos(this.heading) * 6;
+      throwBody(this.mesh, hx, 2, hz, 0, { r: 0.6, life: 60, smoke: 0.8, spinY: 7, onLand: (o) => {
+        const x = o.position.x, z = o.position.z;
+        explosion(x, T.height(x, z) + 1, z, 1.6); sfx('boom', x, z, 1);
+        T.crater(x, z, 3, 1); T.trees.blast(x, z, 6);
+        addEmitter(x, T.height(x, z) + 1.2, z, 18, 'fire', 1.3);
+        splashDamage(x, z, 5, 80, this, 'artillery');
+      } });
+      return;
+    }
     if (this.vehicle) {
       explosion(this.x, y + 1, this.z, 1.3);
       sfx('boom', this.x, this.z, 1);
@@ -258,7 +333,7 @@ export class Unit {
 // ===================== BÂTIMENTS =====================
 export class Building {
   constructor(owner, type, x, z, built = true) {
-    const st = BUILDINGS[type] || { name: 'Maison', hp: 600, w: 8, d: 7, h: 6 };
+    const st = BUILDINGS[type] || PROPS[type];
     this.id = G.nextId++; this.owner = owner; this.type = type; this.isBuilding = true; this.stats = st;
     const F = owner >= 0 ? FACTIONS[G.players[owner].faction] : null;
     const S = makeStructure(type, F);
@@ -275,12 +350,15 @@ export class Building {
     // fondation : on aplanit légèrement la zone visuellement avec la hauteur moyenne
     this.y = Math.min(...[[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]].map(([a, b]) => T.height(x + a * this.w / 2, z + b * this.d / 2)));
     S.group.position.set(x, this.y, z);
-    const found = new G.THREE.Mesh(new G.THREE.BoxGeometry(this.w + 0.6, 3, this.d + 0.6), mat(type === 'house' ? 0x6b6258 : 0x5d5b57));
+    if (type === 'barn') this.w += 5;
+    if (type === 'plant') this.d += 6;
+    const found = new G.THREE.Mesh(new G.THREE.BoxGeometry(this.w + 0.6, 3, this.d + 0.6), mat(PROPS[type] ? 0x4e4a44 : 0x4d4b47));
     found.position.y = -1.45; found.receiveShadow = true; S.group.add(found);
     this.ring = makeRing(Math.max(this.w, this.d) * 0.75, 0x5dff6a); this.ring.visible = false; this.ring.position.y = 0.2;
     S.group.add(this.ring);
     G.scene.add(S.group);
     T.mark(x, z, this.w, this.d, 1);
+    if (S.info.smoke) for (const [sx, sy, sz] of S.info.smoke) addEmitter(x + sx, this.y + sy, z + sz, 1e9, 'smoke', 1.6);
     if (type === 'derrick') { const o = G.oil.find(o => Math.hypot(o.x - x, o.z - z) < 4); if (o) { o.taken = this; this.oil = o; } }
     this.setBuildScale();
     if (owner >= 0) G.buildings.push(this); else G.props.push(this);
@@ -310,7 +388,8 @@ export class Building {
       this.prod += dt * (G.players[this.owner].prodMul || 1);
       if (this.prod >= st.time) {
         this.prod = 0; this.queue.shift();
-        const u = new Unit(this.owner, kind, this.x + rand(-1.5, 1.5), this.z + this.d / 2 + 2.2);
+        const air = st.armor === 'air';
+        const u = new Unit(this.owner, kind, this.x + rand(-1.5, 1.5), air ? this.z : this.z + this.d / 2 + 2.2);
         u.heading = 0;
         const [rx, rz] = this.rally;
         u.moveTo(rx + rand(-3, 3), rz + rand(-3, 3));
@@ -332,7 +411,7 @@ export class Building {
     if (!this.target && this.scan <= 0) {
       this.scan = 0.5;
       let bd = s.range;
-      for (const u of G.units) if (u.owner !== this.owner && !u.dead) { const d = distTo(u, this.x, this.z); if (d < bd) { bd = d; this.target = u; } }
+      for (const u of G.units) if (u.owner !== this.owner && !u.dead && canHit(this, u)) { const d = distTo(u, this.x, this.z); if (d < bd) { bd = d; this.target = u; } }
     }
     if (this.target) {
       const want = Math.atan2(this.target.x - this.x, this.target.z - this.z);

@@ -1,5 +1,6 @@
 // Effets : particules (feu, fumée, poussière, sang), débris physiques, décalcomanies, traçantes.
 import { G, rand } from './state.js';
+import { patchMaterial } from './fow.js';
 
 let fx;   // { add: ParticleSystem, norm: ParticleSystem, bodies, decals, tracers, emitters }
 
@@ -72,8 +73,8 @@ export function initEffects() {
     bodies: [], decals: [], emitters: [],
     tracers: { list: [], tp, tc, tg, cap: tracerCap },
     decalGeo: new THREE.CircleGeometry(1, 9),
-    bloodMat: [0x5a0a0a, 0x6e0d0d, 0x430707].map(c => new THREE.MeshLambertMaterial({ color: c, transparent: true, opacity: 0.92, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })),
-    scorchMat: new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
+    bloodMat: [0x4a0808, 0x5a0b0b, 0x380606].map(c => patchMaterial(new THREE.MeshLambertMaterial({ color: c, transparent: true, opacity: 0.92, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }))),
+    scorchMat: patchMaterial(new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })),
   };
   window.addEventListener('resize', () => { fx.add.mat.uniforms.scale.value = fx.norm.mat.uniforms.scale.value = window.innerHeight * 0.5; });
 }
@@ -156,8 +157,9 @@ export function tracer(ax, ay, az, bx, by, bz, color = [1, 0.85, 0.45]) {
 // Corps physique : un objet qui vole, rebondit puis se pose (débris, membres, tourelles).
 export function throwBody(obj, vx, vy, vz, spin = 6, opts = {}) {
   if (!obj.parent) G.scene.add(obj);
-  fx.bodies.push({ obj, v: new G.THREE.Vector3(vx, vy, vz), w: new G.THREE.Vector3(rand(-spin, spin), rand(-spin, spin), rand(-spin, spin)),
-    r: opts.r ?? 0.3, settled: false, life: opts.life ?? 120, bleed: !!opts.bleed, smoke: opts.smoke || 0, age: 0 });
+  const w = opts.spinY ? new G.THREE.Vector3(rand(-0.5, 0.5), opts.spinY, rand(-0.5, 0.5)) : new G.THREE.Vector3(rand(-spin, spin), rand(-spin, spin), rand(-spin, spin));
+  fx.bodies.push({ obj, v: new G.THREE.Vector3(vx, vy, vz), w,
+    r: opts.r ?? 0.3, settled: false, life: opts.life ?? 120, bleed: !!opts.bleed, smoke: opts.smoke || 0, age: 0, onLand: opts.onLand });
   if (fx.bodies.length > 900) {
     const i = fx.bodies.findIndex(b => b.settled);
     if (i >= 0) { const b = fx.bodies.splice(i, 1)[0]; disposeObj(b.obj); }
@@ -195,6 +197,7 @@ export function updateEffects(dt) {
     const gy = T.height(o.position.x, o.position.z) + b.r;
     if (o.position.y < gy) {
       o.position.y = gy;
+      if (b.onLand) { const f = b.onLand; b.onLand = null; f(o); b.smoke = 0; }
       if (b.bleed) { bloodDecal(o.position.x, o.position.z, 0.5); b.bleed = false; }
       if (Math.abs(b.v.y) > 3) dust(o.position.x, gy, o.position.z, 0.6);
       b.v.y *= -0.25; b.v.x *= 0.55; b.v.z *= 0.55; b.w.multiplyScalar(0.5);
@@ -240,3 +243,47 @@ export function kickBodies(x, z, r, force) {
     b.settled = false;
   }
 }
+
+// ---------- Traces au sol (chenilles, pas) : anneau d'instances qui s'estompent ----------
+let tracks;
+export function initTracks() {
+  const THREE = G.THREE, cap = 9000;
+  const geo = new THREE.PlaneGeometry(1, 1); geo.rotateX(-Math.PI / 2);
+  const birth = new THREE.InstancedBufferAttribute(new Float32Array(cap).fill(-1e9), 1);
+  const life = new THREE.InstancedBufferAttribute(new Float32Array(cap).fill(1), 1);
+  geo.setAttribute('birth', birth); geo.setAttribute('life', life);
+  const snow = G.terrain.pal.grassA[0] > 0.6;
+  const m = new THREE.MeshBasicMaterial({ color: snow ? 0x4a4842 : 0x1c1712, transparent: true, opacity: snow ? 0.55 : 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
+  const uTime = { value: 0 };
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uTime = uTime;
+    sh.vertexShader = 'attribute float birth; attribute float life; uniform float uTime; varying float vFade;\n' +
+      sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vFade = clamp(1.0 - (uTime - birth) / life, 0.0, 1.0);');
+    sh.fragmentShader = 'varying float vFade;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', 'diffuseColor.a *= vFade;\n#include <opaque_fragment>');
+  };
+  m.userData.key = 'tracks';
+  patchMaterial(m);
+  m.customProgramCacheKey = () => 'tracks-fow';
+  const mesh = new THREE.InstancedMesh(geo, m, cap);
+  mesh.frustumCulled = false; mesh.renderOrder = 1;
+  const z = new THREE.Matrix4().makeScale(0, 0, 0);
+  for (let i = 0; i < cap; i++) mesh.setMatrixAt(i, z);
+  G.scene.add(mesh);
+  tracks = { mesh, birth, life, uTime, cap, i: 0, m4: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(), p: new THREE.Vector3(), s: new THREE.Vector3() };
+}
+export function addTrack(x, z, heading, w, l, lifeS) {
+  if (!tracks) return;
+  const T = G.terrain, t = tracks, i = t.i;
+  t.i = (t.i + 1) % t.cap;
+  const y = T.height(x, z) + 0.05;
+  if (y < T.waterLevel) return;
+  // incliner selon la pente
+  const dx = (T.height(x + 0.6, z) - T.height(x - 0.6, z)) / 1.2, dz = (T.height(x, z + 0.6) - T.height(x, z - 0.6)) / 1.2;
+  t.e.set(Math.atan(dz), heading, -Math.atan(dx), 'YXZ');
+  t.q.setFromEuler(t.e); t.p.set(x, y, z); t.s.set(w, 1, l);
+  t.m4.compose(t.p, t.q, t.s);
+  t.mesh.setMatrixAt(i, t.m4);
+  t.birth.array[i] = G.time; t.life.array[i] = lifeS;
+  t.mesh.instanceMatrix.needsUpdate = true; t.birth.needsUpdate = true; t.life.needsUpdate = true;
+}
+export function updateTracks() { if (tracks) tracks.uTime.value = G.time; }

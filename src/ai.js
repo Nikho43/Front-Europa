@@ -3,7 +3,7 @@ import { G, rand } from './state.js';
 import { BUILDINGS, BUILD_RADIUS, unitStats } from './config.js';
 import { Building } from './entities.js';
 
-const ORDER = ['barracks', 'derrick', 'factory', 'derrick', 'turret', 'derrick', 'barracks', 'turret', 'factory', 'derrick', 'turret'];
+const ORDER = ['barracks', 'derrick', 'factory', 'derrick', 'turret', 'derrick', 'helipad', 'barracks', 'turret', 'derrick', 'factory', 'derrick', 'turret'];
 
 export function initAI(P) {
   const d = G.opts.difficulty;
@@ -40,6 +40,7 @@ function findSpot(owner, type, hq) {
   for (let k = 0; k < 60; k++) {
     let a = rand(0, Math.PI * 2), r = rand(12, 26);
     if (type === 'turret') { a = Math.atan2(T.village.z - hq.z, T.village.x - hq.x) + rand(-0.9, 0.9); r = rand(20, 30); }
+    if (type === 'helipad') r = rand(18, 30);
     const x = hq.x + Math.cos(a) * r, z = hq.z + Math.sin(a) * r;
     if (canPlace(owner, type, x, z)) return [x, z];
   }
@@ -59,9 +60,9 @@ export function updateAI(P, dt) {
   // Construction
   if (!building) {
     let type = ORDER[A.step];
-    if (!type) type = Math.random() < 0.5 ? 'derrick' : (Math.random() < 0.5 ? 'turret' : 'barracks');
+    if (!type && P.money > 1800 && Math.random() < 0.15) type = G.oil.some(o => !o.taken) && Math.random() < 0.6 ? 'derrick' : (Math.random() < 0.6 ? 'turret' : 'helipad');
     const st = BUILDINGS[type];
-    if (P.money >= st.cost) {
+    if (st && P.money >= st.cost) {
       const spot = findSpot(me, type, hq);
       if (spot && placeBuilding(me, type, spot[0], spot[1])) A.step++;
       else if (!spot) A.step++;
@@ -70,12 +71,15 @@ export function updateAI(P, dt) {
 
   // Production
   const next = ORDER[A.step];
-  const reserve = building ? 0 : next ? BUILDINGS[next].cost * 1.15 : 350;
+  const reserve = building || !next ? 0 : BUILDINGS[next].cost * 1.15;
+  const padReady = mine.some(b => b.type === 'helipad' && b.progress >= 1);
+  const nHeli = G.units.filter(u => u.owner === me && u.air).length;
+  const saveForHeli = padReady && nHeli < 2 + Math.floor(A.wave / 8) ? unitStats('heli', P.faction).cost : 0;
   const armyCount = G.units.filter(u => u.owner === me).length;
-  for (const b of mine) {
+  for (const b of mine.slice().sort((a, c) => (c.type === 'helipad') - (a.type === 'helipad'))) {
     if (b.progress < 1 || !b.stats.produces || b.queue.length >= 2 || armyCount >= 60) continue;
-    const kind = b.type === 'barracks' ? (Math.random() < 0.6 ? 'inf' : 'rocket') : (Math.random() < 0.72 ? 'tank' : 'arty');
-    if (P.money - unitStats(kind, P.faction).cost >= reserve) b.queueUnit(kind);
+    const kind = b.type === 'barracks' ? (Math.random() < 0.6 ? 'inf' : 'rocket') : b.type === 'helipad' ? 'heli' : (Math.random() < 0.72 ? 'tank' : 'arty');
+    if (P.money - unitStats(kind, P.faction).cost >= (kind === 'heli' ? 0 : Math.max(reserve, saveForHeli))) b.queueUnit(kind);
   }
 
   const army = G.units.filter(u => u.owner === me && !u.dead);

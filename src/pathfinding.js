@@ -39,6 +39,19 @@ export function nearestWalkable(i, j) {
   return [i, j];
 }
 
+// File d'attente : les calculs de chemin sont étalés sur plusieurs images (budget en ms).
+const queue = new Map();
+export function requestPath(u, x, z) { queue.set(u, [x, z]); u.pathPending = true; }
+export function processPaths(ms) {
+  const t0 = performance.now();
+  for (const [u, [x, z]] of queue) {
+    queue.delete(u);
+    u.pathPending = false;
+    if (!u.dead) { u.path = findPath(u.x, u.z, x, z); u.stuckT = 0; }
+    if (performance.now() - t0 > ms) break;
+  }
+}
+
 export function findPath(sx, sz, tx, tz) {
   const T = G.terrain, { res } = T.grid, n = res * res;
   if (!gScore || gScore.length !== n) { gScore = new Float32Array(n); from = new Int32Array(n); closed = new Uint8Array(n); stamp = new Uint32Array(n); }
@@ -49,12 +62,12 @@ export function findPath(sx, sz, tx, tz) {
   const targetOk = T.walkable(ti, tj);
   [ti, tj] = nearestWalkable(ti, tj);
   const start = sj * res + si, goal = tj * res + ti;
-  const h = (i, j) => { const dx = Math.abs(i - ti), dz = Math.abs(j - tj); return (dx + dz) + (1.414 - 2) * Math.min(dx, dz); };
+  const h = (i, j) => { const dx = Math.abs(i - ti), dz = Math.abs(j - tj); return ((dx + dz) + (1.414 - 2) * Math.min(dx, dz)) * 1.15; };
   const open = new Heap();
   stamp[start] = stampVal; gScore[start] = 0; from[start] = -1; closed[start] = 0;
   open.push(start, h(si, sj));
   let best = start, bestH = h(si, sj), iter = 0;
-  while (open.size && iter++ < 12000) {
+  while (open.size && iter++ < 120000) {
     const cur = open.pop();
     if (cur === goal) { best = cur; break; }
     if (closed[cur] && stamp[cur] === stampVal) continue;

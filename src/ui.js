@@ -1,6 +1,7 @@
 // Interface : caméra, souris/clavier, sélection, ordres, barre latérale, minicarte, barres de vie.
 import { G, clamp, rand } from './state.js';
-import { BUILDINGS, FACTIONS, unitStats } from './config.js';
+import { BUILDINGS, FACTIONS, UNITS, unitStats } from './config.js';
+import { FOW, isExplored } from './fow.js';
 import { canPlace, placeBuilding } from './ai.js';
 import { hpFrac } from './entities.js';
 import { ui as uiSound, setVolume } from './audio.js';
@@ -22,6 +23,8 @@ const ICONS = {
   inf: '<circle cx="17" cy="4" r="3" fill="currentColor"/><path d="M17 7v8m0 0-4 6m4-6 4 6M12 10h12" stroke="currentColor" stroke-width="2.4" fill="none"/>',
   rocket: '<circle cx="15" cy="5" r="3" fill="currentColor"/><path d="M15 8v8m0 0-4 5m4-5 4 5" stroke="currentColor" stroke-width="2.4" fill="none"/><path d="M6 9l22-4" stroke="currentColor" stroke-width="3"/>',
   tank: '<rect x="3" y="13" width="26" height="7" rx="3" fill="currentColor"/><rect x="9" y="8" width="12" height="6" fill="currentColor"/><path d="M20 10h13" stroke="currentColor" stroke-width="2"/>',
+  helipad: '<circle cx="17" cy="11" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M13 6v10M21 6v10M13 11h8" stroke="currentColor" stroke-width="2"/>',
+  heli: '<path d="M2 4h30" stroke="currentColor" stroke-width="2"/><path d="M17 4v4" stroke="currentColor" stroke-width="2"/><path d="M8 9h14l4 4-4 4H10zM22 13h10" fill="currentColor" stroke="currentColor" stroke-width="1.5"/>',
   arty: '<rect x="3" y="13" width="26" height="7" rx="3" fill="currentColor"/><rect x="6" y="7" width="13" height="7" fill="currentColor"/><path d="M17 9 33 2" stroke="currentColor" stroke-width="2.4"/>',
 };
 
@@ -42,7 +45,7 @@ export function initUI() {
   window.addEventListener('pointerup', onUp);
   cv.addEventListener('pointermove', e => { mouse.in = true; mouse.x = e.clientX; mouse.y = e.clientY; });
   cv.addEventListener('pointerleave', () => (mouse.in = false));
-  cv.addEventListener('wheel', e => { e.preventDefault(); G.camZoom = clamp(G.camZoom * (1 + Math.sign(e.deltaY) * 0.12), 22, 150); }, { passive: false });
+  cv.addEventListener('wheel', e => { e.preventDefault(); G.camZoom = clamp(G.camZoom * (1 + Math.sign(e.deltaY) * 0.12), 22, 230); }, { passive: false });
   window.addEventListener('keydown', onKey);
   window.addEventListener('keyup', e => keys.delete(e.code));
   window.addEventListener('blur', () => keys.clear());
@@ -109,26 +112,26 @@ function toScreen(x, y, z, v = V()) {
   v.set(x, y, z).project(G.camera);
   return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight, front: v.z < 1 };
 }
-function entityY(e) { return e.isBuilding ? e.y + e.stats.h * 0.5 : G.terrain.groundY(e.x, e.z) + (e.vehicle ? 1.2 : 1); }
+function entityY(e) { return e.isBuilding ? e.y + e.stats.h * 0.5 : e.air ? e.y : G.terrain.groundY(e.x, e.z) + (e.vehicle ? 1.2 : 1); }
 
 function pick(sx, sy) {
   let best = null, bd = 1e9;
   const v = V();
   for (const u of G.units) {
-    if (u.dead) continue;
+    if (u.dead || u.hidden) continue;
     const p = toScreen(u.x, entityY(u), u.z, v);
-    const d = Math.hypot(p.x - sx, p.y - sy), r = u.vehicle ? 26 : 16;
+    const d = Math.hypot(p.x - sx, p.y - sy), r = u.vehicle || u.air ? 26 : 16;
     if (d < r && d < bd) { bd = d; best = u; }
   }
   if (best) return best;
   const g = groundAt(sx, sy);
   if (!g) return null;
   for (const b of [...G.buildings, ...G.props]) {
-    if (!b.dead && Math.abs(g.x - b.x) < b.w / 2 + 0.5 && Math.abs(g.z - b.z) < b.d / 2 + 0.5) return b;
+    if (!b.dead && !b.hidden && Math.abs(g.x - b.x) < b.w / 2 + 0.5 && Math.abs(g.z - b.z) < b.d / 2 + 0.5) return b;
   }
   // tolérance : bâtiment vu de côté
   for (const b of G.buildings) {
-    if (b.dead) continue;
+    if (b.dead || b.hidden) continue;
     const p = toScreen(b.x, b.y + b.stats.h * 0.6, b.z, v);
     if (Math.hypot(p.x - sx, p.y - sy) < 40) return b;
   }
@@ -288,19 +291,19 @@ function buildSidebar() {
     b.onclick = onL; b.oncontextmenu = e => { e.preventDefault(); onR?.(); };
     $(parent).appendChild(b); sideBtns.push({ b, key }); return b;
   };
-  for (const t of ['barracks', 'factory', 'derrick', 'turret']) mk('build', t, BUILDINGS[t].name.replace(' pétrolier', '').replace(' de blindés', ''), BUILDINGS[t].cost, () => startPlace(t), cancelPlace);
-  for (const k of ['inf', 'rocket', 'tank', 'arty']) {
+  for (const t of ['barracks', 'factory', 'derrick', 'turret', 'helipad']) mk('build', t, BUILDINGS[t].name.replace(' pétrolier', '').replace(' de blindés', ''), BUILDINGS[t].cost, () => startPlace(t), cancelPlace);
+  for (const k of ['inf', 'rocket', 'tank', 'arty', 'heli']) {
     const st = unitStats(k, P.faction);
-    mk(k === 'inf' || k === 'rocket' ? 'prod-inf' : 'prod-veh', k, st.name, st.cost, () => queue(k), () => unqueue(k));
+    mk({ barracks: 'prod-inf', factory: 'prod-veh', helipad: 'prod-air' }[UNITS[k].from], k, st.name, st.cost, () => queue(k), () => unqueue(k));
   }
 }
 function producers(kind) {
-  const from = kind === 'inf' || kind === 'rocket' ? 'barracks' : 'factory';
+  const from = UNITS[kind].from;
   return G.buildings.filter(b => b.owner === G.me && b.type === from && b.progress >= 1 && !b.dead);
 }
 function queue(kind) {
   const ps = producers(kind);
-  if (!ps.length) { log(`Construis d'abord : ${kind === 'inf' || kind === 'rocket' ? 'Caserne' : 'Usine de blindés'}`); uiSound('error'); return; }
+  if (!ps.length) { log(`Construis d'abord : ${BUILDINGS[UNITS[kind].from].name}`); uiSound('error'); return; }
   ps.sort((a, b) => a.queue.length - b.queue.length);
   if (!ps[0].queueUnit(kind)) { log('Fonds insuffisants'); uiSound('error'); } else uiSound('click');
 }
@@ -376,12 +379,19 @@ function drawMini() {
   mctx.drawImage(miniBg, 0, 0, W, W);
   mctx.fillStyle = '#000';
   for (const o of G.oil) { mctx.fillRect(mx(o.x) - 2, mx(o.z) - 2, 4, 4); }
-  for (const b of G.props) if (!b.dead) { mctx.fillStyle = '#b9ac90'; mctx.fillRect(mx(b.x) - 2, mx(b.z) - 2, 4, 4); }
-  for (const b of G.buildings) if (!b.dead) {
+  for (const b of G.props) if (!b.dead && isExplored(b.x, b.z)) { mctx.fillStyle = '#8f8676'; mctx.fillRect(mx(b.x) - 2, mx(b.z) - 2, 4, 4); }
+  if (G.opts.fow && FOW.n) {
+    // assombrir ce qui n'est pas visible
+    const n = FOW.n, img = fowImg || (fowImg = mctx.createImageData(n, n));
+    for (let k = 0; k < n * n; k++) { const v = FOW.data[k]; img.data[k * 4 + 3] = 255 - Math.min(255, v * 2.2 + (v ? 40 : 0)); }
+    fowCv.width = fowCv.height = n; fowCv.getContext('2d').putImageData(img, 0, 0);
+    mctx.drawImage(fowCv, 0, 0, W, W);
+  }
+  for (const b of G.buildings) if (!b.dead && !b.hidden) {
     mctx.fillStyle = FACTIONS[G.players[b.owner].faction].css;
     mctx.fillRect(mx(b.x) - b.w * s / 2, mx(b.z) - b.d * s / 2, Math.max(4, b.w * s), Math.max(4, b.d * s));
   }
-  for (const u of G.units) if (!u.dead) {
+  for (const u of G.units) if (!u.dead && !u.hidden) {
     mctx.fillStyle = G.selection.has(u) ? '#fff' : FACTIONS[G.players[u.owner].faction].css;
     mctx.fillRect(mx(u.x) - 1.5, mx(u.z) - 1.5, u.vehicle ? 4 : 3, u.vehicle ? 4 : 3);
   }
@@ -393,6 +403,7 @@ function drawMini() {
     mctx.closePath(); mctx.stroke();
   }
 }
+let fowImg = null; const fowCv = document.createElement('canvas');
 function miniClick(e) {
   const r = mini.getBoundingClientRect(), T = G.terrain;
   const x = (e.clientX - r.left) / r.width * T.size - T.half, z = (e.clientY - r.top) / r.height * T.size - T.half;
@@ -442,8 +453,8 @@ function drawOverlay() {
     c.fillStyle = barColor(f); c.fillRect(p.x - w / 2, p.y, w * f, 3);
     if (e.isBuilding && e.progress < 1) { c.fillStyle = '#d4a23a'; c.fillRect(p.x - w / 2, p.y + 5, w * e.progress, 3); }
   };
-  for (const u of G.units) if (!u.dead && (G.selection.has(u) || u.hp < u.maxHp)) bar(u, entityY(u) + (u.vehicle ? 2.4 : 1.6), u.vehicle ? 34 : 20);
-  for (const b of G.buildings) if (!b.dead && (G.selection.has(b) || b.hp < b.maxHp || b.progress < 1)) bar(b, b.y + b.stats.h + 2, 60);
+  for (const u of G.units) if (!u.dead && !u.hidden && (G.selection.has(u) || u.hp < u.maxHp)) bar(u, entityY(u) + (u.vehicle ? 2.4 : u.air ? 2.6 : 1.6), u.vehicle || u.air ? 34 : 20);
+  for (const b of G.buildings) if (!b.dead && !b.hidden && (G.selection.has(b) || b.hp < b.maxHp || b.progress < 1)) bar(b, b.y + b.stats.h + 2, 60);
   for (const b of G.props) if (!b.dead && G.selection.has(b)) bar(b, b.y + 8, 50);
   if (mouse.down && mouse.box) {
     c.strokeStyle = '#7dff86'; c.lineWidth = 1; c.fillStyle = 'rgba(125,255,134,.08)';

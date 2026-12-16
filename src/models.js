@@ -1,10 +1,11 @@
 // Modèles procéduraux (aucun asset externe) : soldats, blindés, bâtiments en morceaux.
 import { G, rand } from './state.js';
+import { patchMaterial } from './fow.js';
 
 const matCache = new Map();
 export function mat(color, opts = {}) {
   const key = color + JSON.stringify(opts);
-  if (!matCache.has(key)) matCache.set(key, new G.THREE.MeshLambertMaterial({ color, ...opts }));
+  if (!matCache.has(key)) matCache.set(key, patchMaterial(new G.THREE.MeshLambertMaterial({ color, ...opts })));
   return matCache.get(key);
 }
 function box(w, h, d, color, x = 0, y = 0, z = 0) {
@@ -92,6 +93,44 @@ export function makeVehicle(faction, kind) {
   return g;
 }
 
+// ---------- Hélicoptères ----------
+export function makeHeli(F, factionId) {
+  const THREE = G.THREE, g = new THREE.Group();
+  const body = new THREE.Color(F.camo).multiplyScalar(0.85).getHex(), dark = 0x262826;
+  const coax = factionId === 'russia';            // Ka-52 : rotors coaxiaux, pas de rotor de queue
+  g.add(box(1.5, 1.5, 5, body, 0, 0, 0.3));         // fuselage
+  g.add(box(1.1, 1.0, 1.6, 0x2c3438, 0, 0.55, 1.7)); // cockpit en tandem
+  g.add(box(1.3, 0.9, 1.4, body, 0, 0.3, 3.3)).rotation.x = 0.35;   // nez
+  const boom = box(0.5, 0.5, 5.2, body, 0, 0.3, -4.4); g.add(boom);
+  g.add(box(0.15, 1.6, 1.1, body, 0, 1.0, -6.8));   // dérive
+  g.add(box(2.2, 0.12, 0.7, body, 0, 0.35, -6.4));  // stabilisateur
+  g.add(box(3.6, 0.18, 0.9, body, 0, -0.1, 0.4));   // ailettes
+  for (const sd of [-1, 1]) {
+    const pod = cyl(0.28, 0.28, 1.4, dark, 8); pod.rotation.x = Math.PI / 2; pod.position.set(sd * 1.6, -0.35, 0.5); g.add(pod);
+    g.add(box(0.12, 0.12, 3.4, 0x333333, sd * 0.75, -1.15, 0.3));    // patins
+  }
+  g.add(box(1.54, 0.25, 1.2, F.color, 0, 0.2, -1.2)); // bande de faction
+  g.add(box(0.55, 0.35, 0.55, dark, 0, -0.85, 2.6));  // tourelle canon
+  const rotors = [];
+  const mkRotor = (y, blades) => {
+    const r = new THREE.Group(); r.position.set(0, y, 0.2);
+    for (let k = 0; k < blades; k++) { const b = box(0.35, 0.06, 13, 0x1d1f1e); b.rotation.y = (k / blades) * Math.PI; b.castShadow = true; r.add(b); }
+    r.add(cyl(0.25, 0.3, 0.5, dark, 8));
+    g.add(r); rotors.push(r);
+  };
+  g.add(box(0.6, 0.6, 0.8, dark, 0, 1.0, 0.2));
+  mkRotor(1.4, 2);
+  if (coax) mkRotor(2.1, 2);
+  let tail = null;
+  if (!coax) {
+    tail = new THREE.Group(); tail.position.set(0.25, 1.1, -6.8);
+    const b = box(0.06, 2.4, 0.25, 0x1d1f1e); tail.add(b); tail.rotation.order = 'XYZ'; g.add(tail);
+  }
+  g.userData.rotors = rotors; g.userData.tail = tail;
+  g.scale.setScalar(0.85);
+  return g;
+}
+
 // ---------- Bâtiments destructibles ----------
 // Retourne { group, chunks, core } ; chaque chunk est un mesh détachable.
 export function makeStructure(type, faction) {
@@ -140,7 +179,7 @@ export function makeStructure(type, faction) {
     // pignons
     for (const sz of [-1, 1]) {
       const shape = new THREE.Shape(); shape.moveTo(-w / 2, 0); shape.lineTo(w / 2, 0); shape.lineTo(0, rh); shape.lineTo(-w / 2, 0);
-      const gm = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.4, bevelEnabled: false }), mat(0xd8cfbf));
+      const gm = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.4, bevelEnabled: false }), mat(0x8a8276));
       gm.position.set(0, h, sz * (d / 2) - (sz > 0 ? 0.4 : 0)); gm.castShadow = true; add(gm);
     }
     return rh;
@@ -152,9 +191,24 @@ export function makeStructure(type, faction) {
     case 'hq': {
       const w = 12, d = 12, h = 7;
       c = core(w, d, h);
-      walls(w, d, h, 2, 0x9a978e, { win: 0x334050 });
+      walls(w, d, h, 2, 0x77746c, { win: 0x22272c });
       flatRoof(w, d, h, 0x6f6c66);
-      add(box(3, 1.4, 3, 0x7d7a73, 2.5, h + 1.0, -2));
+      // signature de faction sur le toit (planche artistique)
+      if (faction?.id === 'nato') {
+        add(box(2.4, 1.6, 2.4, 0x6a6862, 2.5, h + 1.0, -2));
+        const dome = add(new THREE.Mesh(new THREE.SphereGeometry(1.7, 14, 10), mat(0xb9bcbc))); dome.position.set(2.5, h + 2.6, -2); dome.castShadow = true;
+      } else if (faction?.id === 'russia') {
+        add(box(1.6, 1.4, 1.6, 0x6a6862, 2.5, h + 0.9, -2));
+        const lat = new THREE.Group(); lat.position.set(2.5, h + 3, -2); lat.rotation.x = -0.4;
+        for (let k = -2; k <= 2; k++) { lat.add(box(0.1, 3, 0.1, 0x3c3d3c, k * 0.7, 0, 0)); lat.add(box(3, 0.1, 0.1, 0x3c3d3c, 0, k * 0.7, 0)); }
+        add(lat);
+      } else {
+        add(box(3, 1.4, 3, 0x7d7a73, 2.5, h + 1.0, -2));
+        for (const [dx, dz] of [[2.5, -2], [3.8, 2.5]]) {
+          const dish = add(new THREE.Mesh(new THREE.SphereGeometry(1.1, 12, 6, 0, Math.PI * 2, 0, 1.1), mat(0xa9aaa6, { side: THREE.DoubleSide })));
+          dish.position.set(dx, h + 2.3, dz); dish.rotation.x = -2.2; dish.castShadow = true;
+        }
+      }
       const pole = add(box(0.15, 5, 0.15, 0xdddddd, -4, h + 2.6, -4));
       const flag = box(1.8, 1.1, 0.05, team, 0.95, 1.8, 0); pole.add(flag);
       const ant = add(box(0.12, 4, 0.12, 0x444444, 3.5, h + 2.2, 3.5));
@@ -165,7 +219,7 @@ export function makeStructure(type, faction) {
     case 'barracks': {
       const w = 10, d = 8, h = 4;
       c = core(w, d, h);
-      walls(w, d, h, 1, 0x7f7a5c, { win: 0x2e3328 });
+      walls(w, d, h, 1, 0x625e4a, { win: 0x22251f });
       pitchedRoof(w, d, h, 0x4f5a42, 0.35);
       for (let k = -2; k <= 2; k++) add(box(1.1, 0.5, 0.7, 0xb5a77d, k * 1.2, 0.25, d / 2 + 1.4));
       add(box(w + 0.1, 0.35, 0.2, team, 0, h - 0.6, d / 2 + 0.05));
@@ -174,7 +228,7 @@ export function makeStructure(type, faction) {
     case 'factory': {
       const w = 14, d = 11, h = 7;
       c = core(w, d, h);
-      walls(w, d, h, 2, 0x8a8478, { win: 0x3c4552, seg: 2.8 });
+      walls(w, d, h, 2, 0x6c675e, { win: 0x262b31, seg: 2.8 });
       for (let k = 0; k < 4; k++) {
         const r = add(box(w / 4, 0.3, d + 0.4, 0x5e6266, -w / 2 + w / 8 + k * w / 4, h + 0.8, 0)); r.rotation.z = 0.35;
       }
@@ -198,6 +252,19 @@ export function makeStructure(type, faction) {
       add(box(0.4, 2.2, 0.4, 0x333333, 0, 1.1, -2.2));
       break;
     }
+    case 'helipad': {
+      c = box(12, 0.6, 12, 0x4a4946, 0, 0.3, 0); g.add(c);
+      for (const [x, z] of [[-5.5, -5.5], [5.5, -5.5], [-5.5, 5.5], [5.5, 5.5]]) add(box(1, 0.7, 1, 0x6a6862, x, 0.35, z));
+      // grand « H » au sol
+      add(box(0.8, 0.08, 6, 0xb0aa98, -2, 0.64, 0)); add(box(0.8, 0.08, 6, 0xb0aa98, 2, 0.64, 0)); add(box(3.2, 0.08, 0.8, 0xb0aa98, 0, 0.64, 0));
+      for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; add(box(1.2, 0.08, 0.4, team, Math.cos(a) * 4.8, 0.64, Math.sin(a) * 4.8)).rotation.y = -a; }
+      // tour de contrôle
+      add(box(2.4, 5, 2.4, 0x5e5b54, -7.5, 2.5, -4.5));
+      add(box(3.2, 1.4, 3.2, 0x2a3033, -7.5, 5.7, -4.5));
+      add(box(3.4, 0.3, 3.4, team, -7.5, 6.55, -4.5));
+      const mast = add(box(0.12, 3, 0.12, 0x333333, -7.5, 8.2, -4.5)); mast.add(box(1, 0.1, 0.1, 0x333333, 0, 1, 0));
+      break;
+    }
     case 'turret': {
       c = box(3, 1.3, 3, 0x6b6964, 0, 0.65, 0); g.add(c);
       for (let a = 0; a < 8; a++) {
@@ -213,13 +280,59 @@ export function makeStructure(type, faction) {
     }
     case 'house': {
       const w = rand(6, 8.5), d = rand(5.5, 7.5), floors = Math.random() < 0.6 ? 2 : 1, h = floors * 2.9;
-      const plaster = [0xe8dcc0, 0xd9c7a0, 0xc9b9a0, 0xe5e0d6, 0xd2a57a][Math.floor(rand(0, 5))];
+      const plaster = [0x9c958a, 0x8e8678, 0x85827a, 0xa39b8c, 0x8a7a66, 0x7d8478][Math.floor(rand(0, 6))];
       c = core(w, d, h, 0x3a3532);
-      walls(w, d, h, floors, plaster, { win: 0x3e4a55, seg: 2.2 });
-      const roof = [0xa0472e, 0x8c3b2a, 0x5a5a60][Math.floor(rand(0, 3))];
+      walls(w, d, h, floors, plaster, { win: 0x23272a, seg: 2.2 });
+      const roof = [0x5b4a40, 0x4a4d50, 0x6a5040, 0x3c3e40, 0x5e3f33][Math.floor(rand(0, 5))];
       const rh = pitchedRoof(w, d, h, roof, 0.62);
-      add(box(0.7, 2, 0.7, 0x8c6c5a, w * 0.22, h + rh * 0.7, d * 0.15));
+      add(box(0.7, 2, 0.7, 0x5e5249, w * 0.22, h + rh * 0.7, d * 0.15));
       info.w = w; info.d = d;
+      break;
+    }
+    case 'block': {   // immeuble de type khrouchtchevka, 5 étages
+      const w = 20, d = 10, h = 14;
+      c = core(w, d, h, 0x2c2a28);
+      const conc = [0x7f7d77, 0x8a867e, 0x75736d][Math.floor(rand(0, 3))];
+      walls(w, d, h, 5, conc, { win: 0x1e2124, seg: 2.5 });
+      flatRoof(w, d, h, 0x4a4846);
+      for (let f = 1; f < 5; f++) for (const bx of [-6, 0, 6]) add(box(2.4, 0.18, 1.1, 0x6b6964, bx, f * 2.8 - 0.2, d / 2 + 0.55));
+      for (const ex of [-4, 4]) add(box(0.9, 1.5, 0.9, 0x55524e, ex, h + 0.9, 0));
+      break;
+    }
+    case 'church': {   // église orthodoxe à bulbes
+      const w = 9, d = 14, h = 7;
+      c = core(w, d, h, 0x2c2a28);
+      walls(w, d, h, 1, 0xa7a39a, { win: 0x1e2124, seg: 2.4 });
+      pitchedRoof(w, d, h, 0x3f4a44, 0.5);
+      const onion = (x, z, y, r, hh) => {
+        add(cyl(r * 0.8, r * 0.8, hh, 0xa7a39a, 10)).position.set(x, y + hh / 2, z);
+        const b = add(new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), mat(0x48564c))); b.position.set(x, y + hh + r * 0.7, z); b.scale.y = 1.25; b.castShadow = true;
+        const sp = add(new THREE.Mesh(new THREE.ConeGeometry(r * 0.5, r * 1.4, 10), mat(0x8a7a4a))); sp.position.set(x, y + hh + r * 2.1, z);
+        add(box(0.08, 1.2, 0.08, 0x8a7a4a, x, y + hh + r * 3.2, z)); add(box(0.6, 0.08, 0.08, 0x8a7a4a, x, y + hh + r * 3.3, z));
+      };
+      onion(0, -d / 2 + 2, h, 1.6, 4.5);    // clocher
+      onion(0, 2, h + 1.5, 1.2, 1.2);
+      break;
+    }
+    case 'plant': {    // usine soviétique désaffectée, deux cheminées
+      const w = 24, d = 14, h = 9;
+      c = core(w, d, h, 0x2a2826);
+      walls(w, d, h, 2, 0x6d6660, { win: 0x1b1e20, seg: 3 });
+      for (let k = 0; k < 4; k++) { const r = add(box(w / 4, 0.3, d + 0.4, 0x4e4f50, -w / 2 + w / 8 + k * w / 4, h + 0.9, 0)); r.rotation.z = 0.35; }
+      for (const [x, ch] of [[w / 2 - 3, 22], [w / 2 - 7, 18]]) {
+        const st = add(cyl(0.9, 1.3, ch, 0x6e5f55, 10)); st.position.set(x, ch / 2, -d / 2 - 2);
+        add(cyl(0.95, 0.95, 0.9, 0x8a3a2e, 10)).position.set(x, ch - 1.5, -d / 2 - 2);
+        info.smoke = (info.smoke || []).concat([[x, ch + 0.5, -d / 2 - 2]]);
+      }
+      add(box(8, 5, 0.3, 0x3a3a3a, -4, 2.5, d / 2 + 0.1));
+      break;
+    }
+    case 'barn': {    // hangar agricole en tôle
+      const w = 14, d = 8, h = 4.5;
+      c = core(w, d, h, 0x2c2a28);
+      walls(w, d, h, 1, 0x6e6a60, { windows: false, seg: 3.5 });
+      pitchedRoof(w, d, h, 0x5a4a3e, 0.3);
+      const silo = add(cyl(1.6, 1.6, 9, 0x77756f, 12)); silo.position.set(w / 2 + 2.5, 4.5, 0);
       break;
     }
   }

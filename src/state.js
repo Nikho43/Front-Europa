@@ -9,7 +9,7 @@ export const G = {
   projectiles: [],
   selection: new Set(),
   time: 0,
-  opts: { gore: true, size: 'medium', weather: 'clear', faction: 'nato', difficulty: 'normal' },
+  opts: { gore: true, fow: true, size: 'medium', weather: 'clear', faction: 'nato', difficulty: 'normal' },
   oil: [],              // { x, z, taken: building|null }
   over: false,
   nextId: 1,
