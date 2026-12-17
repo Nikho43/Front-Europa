@@ -488,6 +488,39 @@ export function makeStructure(type, faction) {
       add(box(w + 0.1, 0.35, 0.2, team, 0, h - 0.6, d / 2 + 0.05));
       break;
     }
+    case 'quarters': {
+      // baraquements : deux longs dortoirs bas, toit de tôle
+      const w = 10, d = 8, h = 3;
+      c = core(w, d, h);
+      for (const s of [-1, 1]) {
+        const hut = add(cyl(1.9, 1.9, w - 1, 0x4f5a42, 12, 1, false, 0, Math.PI)); hut.rotation.z = Math.PI / 2; hut.rotation.y = 0; hut.position.set(0, 1.2, s * 2);
+        add(box(w - 1, 1.2, 3.8, 0x625e4a, 0, 0.6, s * 2));
+        add(box(0.15, 2.6, 3.6, 0x56523f, w / 2 - 0.5, 1.3, s * 2)); add(box(0.15, 2.6, 3.6, 0x56523f, -w / 2 + 0.5, 1.3, s * 2));
+        add(box(0.2, 1.8, 0.9, 0x2b2a26, w / 2 - 0.4, 0.9, s * 2));
+      }
+      add(box(w - 0.6, 0.25, 0.2, team, 0, 1.4, d / 2 - 0.05));
+      break;
+    }
+    case 'vhangar': {
+      // hangar à véhicules : halle basse, trois portes ouvertes en façade
+      const w = 14, d = 10, h = 5;
+      c = core(w, d, h);
+      walls(w, d, h, 1, 0x5f6058, { win: 0x23272a, seg: 3.5 });
+      pitchedRoof(w, d, h, 0x4a4d4a, 0.22);
+      for (let k = -1; k <= 1; k++) { add(box(3.6, 3.6, 0.3, 0x1c1c1b, k * 4.3, 1.8, d / 2 + 0.08)); add(box(3.8, 0.3, 0.4, 0xb59a3a, k * 4.3, 3.75, d / 2 + 0.12)); }
+      add(box(w + 0.1, 0.35, 0.2, team, 0, h - 0.4, d / 2 + 0.1));
+      break;
+    }
+    case 'ahangar': {
+      // hangar d'aviation : grande voûte, porte large, tarmac devant
+      const w = 16, d = 12;
+      c = box(w, 0.3, d, 0x3e3e3c, 0, 0.15, 0); g.add(c);
+      const hg = add(cyl(5.2, 5.2, d - 3, 0x5c5f58, 18)); hg.rotation.x = Math.PI / 2; hg.position.set(0, 0, -1.5);
+      add(box(9.6, 4.6, 0.25, 0x2a2b29, 0, 2.3, d / 2 - 2.9));
+      add(box(10.6, 0.35, 0.3, team, 0, 4.8, d / 2 - 2.85));
+      for (const s of [-1, 1]) add(box(0.3, 0.06, 2.6, 0xb0aa98, s * 3, 0.33, d / 2 - 1.4));
+      break;
+    }
     case 'factory': {
       const w = 14, d = 11, h = 7;
       c = core(w, d, h);

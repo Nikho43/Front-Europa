@@ -1,6 +1,6 @@
 // Unités et bâtiments : déplacement (sol, air, mer), combat, missions spéciales, blessés, production, destruction.
 import { G, rand, clamp, hostile, allied } from './state.js';
-import { BUILDINGS, PROPS, VS, unitStats } from './config.js';
+import { BUILDINGS, UNITS, CAP_OF, PROPS, VS, unitStats } from './config.js';
 import { realUnit, realSoldier } from './gltf.js';
 import { makeSoldier, makeVehicle, makeHeli, makeJet, makeDrone, makeShip, makeStructure, makeRing, mat } from './models.js';
 import { requestPath } from './pathfinding.js';
@@ -1069,4 +1069,17 @@ export function assignRescuers() {
     }
     if (best) { best.mission('rescue', w); w.rescuer = best; }
   }
+}
+
+// Capacité du joueur : unités en vie + en file, et plafond donné par le QG, les baraquements et les hangars
+export function capInfo(owner) {
+  const c = { inf: { n: 0, max: 0 }, veh: { n: 0, max: 0 }, air: { n: 0, max: 0 } };
+  for (const u of G.units) if (u.owner === owner && !u.dead) { const g = CAP_OF[UNITS[u.kind]?.from]; if (g) c[g].n++; }
+  for (const b of G.buildings) {
+    if (b.owner !== owner || b.dead) continue;
+    for (const k of b.queue || []) { const g = CAP_OF[UNITS[k]?.from]; if (g) c[g].n++; }
+    const cap = BUILDINGS[b.type]?.cap;
+    if (cap && b.progress >= 1) for (const g in cap) c[g].max += cap[g];
+  }
+  return c;
 }

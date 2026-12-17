@@ -105,11 +105,14 @@ for (const [k, u] of Object.entries(UNITS)) { u.kind = k; u.vs = { ...VS[u.weapo
 
 // power : production (+) ou consommation (-) d'énergie
 export const BUILDINGS = {
-  hq:       { name: 'Quartier général', cat: 'base', hp: 2000, w: 12, d: 12, h: 7, cost: 0, time: 0, income: 6, power: 25, floors: 2 },
+  hq:       { name: 'Quartier général', cat: 'base', hp: 2000, w: 12, d: 12, h: 7, cost: 0, time: 0, income: 6, power: 25, floors: 2, cap: { inf: 20, veh: 10, air: 4 } },
   power:    { name: 'Centrale électrique', cat: 'base', hp: 900, w: 12, d: 10, h: 9, cost: 500, time: 10, power: 60, desc: '+60 énergie' },
   derrick:  { name: 'Derrick', cat: 'base', hp: 500, w: 6, d: 6, h: 4, cost: 500, time: 9, income: 9, onOil: true, desc: '+9 $/s sur une tache de pétrole' },
   barracks: { name: 'Caserne', cat: 'base', hp: 800, w: 10, d: 8, h: 5, cost: 400, time: 10, power: -10, desc: 'Infanterie' },
   factory:  { name: 'Usine de blindés', cat: 'base', hp: 1200, w: 14, d: 11, h: 7, cost: 800, time: 16, power: -20, needs: 'barracks', desc: 'Véhicules' },
+  quarters: { name: 'Baraquements', cat: 'base', hp: 600, w: 10, d: 8, h: 4, cost: 300, time: 8, power: -5, cap: { inf: 12 }, needs: 'barracks', desc: 'Logement : +12 fantassins' },
+  vhangar:  { name: 'Hangar à véhicules', cat: 'base', hp: 900, w: 14, d: 10, h: 6, cost: 500, time: 10, power: -5, cap: { veh: 8 }, needs: 'factory', desc: 'Abri : +8 véhicules ou hélicoptères' },
+  ahangar:  { name: 'Hangar d\'aviation', cat: 'base', hp: 1000, w: 16, d: 12, h: 6, cost: 700, time: 12, power: -10, cap: { air: 4 }, needs: 'airbase', desc: 'Abri : +4 avions' },
   depot:    { name: 'Dépôt logistique', cat: 'base', hp: 900, w: 12, d: 9, h: 5, cost: 600, time: 10, income: 3, power: -5, heal: { r: 18, inf: 3, veh: 4 }, needs: 'barracks', desc: '+3 $/s, soigne, fait le plein des véhicules et des hélicos' },
   helipad:  { name: 'Héliport', cat: 'base', hp: 900, w: 19, d: 14, h: 4, cost: 1000, time: 16, power: -15, needs: 'factory', desc: 'Hélicoptères et drones' },
   airbase:  { name: 'Base aérienne', cat: 'base', hp: 1500, w: 34, d: 16, h: 6, cost: 1500, time: 20, power: -25, needs: 'factory', desc: 'Avions de combat, réarmement' },
@@ -129,6 +132,10 @@ export const BUILDINGS = {
   missiles: { name: 'Batterie hypersonique', cat: 'super', hp: 2000, w: 14, d: 10, h: 5, cost: 2500, time: 30, power: -30, super: 'hyper', tech: 'strikes3', desc: 'Salve de missiles hypersoniques' },
 };
 for (const b of Object.values(BUILDINGS)) if (b.weapon) b.vs = { ...VS[b.weapon], ...(b.vs || {}) };
+// Capacité : groupe d'une unité selon son bâtiment de production (les navires n'ont pas de limite)
+export const CAP_OF = { barracks: 'inf', factory: 'veh', helipad: 'veh', airbase: 'air' };
+export const CAP_NAMES = { inf: 'fantassins', veh: 'véhicules', air: 'avions' };
+export const CAP_BLD = { inf: 'Baraquements', veh: 'Hangar à véhicules', air: 'Hangar d\'aviation' };
 export const BUILD_CATS = { base: 'Base', def: 'Défense', super: 'Superarmes' };
 
 // Superarmes : temps de charge (s)

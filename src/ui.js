@@ -1,9 +1,9 @@
 // Interface : caméra, souris/clavier, sélection, ordres, barre latérale, minicarte, barres de vie.
 import { G, clamp, rand, hostile, allied } from './state.js';
-import { BUILDINGS, FACTIONS, UNITS, BUILD_CATS, CATS, TECH, unitStats } from './config.js';
+import { BUILDINGS, FACTIONS, UNITS, BUILD_CATS, CATS, TECH, CAP_OF, CAP_NAMES, CAP_BLD, unitStats } from './config.js';
 import { FOW, isExplored } from './fow.js';
 import { canPlace, placeBuilding, buildReq, unitReq } from './ai.js';
-import { hpFrac, canHit, relOf } from './entities.js';
+import { hpFrac, canHit, relOf, capInfo } from './entities.js';
 import { NODES, techState, buyTech, powersOf, usePower } from './powers.js';
 import { ui as uiSound, setVolume } from './audio.js';
 import { mat } from './models.js';
@@ -18,6 +18,9 @@ const groups = {};
 let rallyMarker;
 
 const ICONS = {
+  quarters: '<path d="M2 19v-6a6 6 0 0 1 12 0v6zM20 19v-6a6 6 0 0 1 12 0v6z" fill="none" stroke="currentColor" stroke-width="2"/>',
+  vhangar: '<path d="M2 19V8l15-5 15 5v11" fill="none" stroke="currentColor" stroke-width="2"/><rect x="6" y="12" width="6" height="7" fill="currentColor"/><rect x="14" y="12" width="6" height="7" fill="currentColor"/><rect x="22" y="12" width="6" height="7" fill="currentColor"/>',
+  ahangar: '<path d="M3 19v-5a14 11 0 0 1 28 0v5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="10" y="12" width="14" height="7" fill="currentColor"/>',
   barracks: '<path d="M2 18h30M4 18V9l13-6 13 6v9" fill="none" stroke="currentColor" stroke-width="2"/>',
   factory: '<path d="M2 19V8l8 4V8l8 4V8l8 4V3h4v16z" fill="currentColor"/>',
   derrick: '<path d="M17 2 9 20h16zM12 13h10M14 8h6" fill="none" stroke="currentColor" stroke-width="2"/>',
@@ -408,9 +411,17 @@ function producers(kind) {
   const from = UNITS[kind].from;
   return G.buildings.filter(b => b.owner === G.me && b.type === from && b.progress >= 1 && !b.dead);
 }
+let capNow = null;
+function capFull(kind) {
+  const g = CAP_OF[UNITS[kind].from]; if (!g) return '';
+  const c = (capNow = capInfo(G.me))[g];
+  return c.n >= c.max ? `${c.n}/${c.max} ${CAP_NAMES[g]}` : '';
+}
 function queue(kind) {
   const req = unitReq(G.me, kind);
   if (req) { log(`Nécessite : ${req}`); uiSound('error'); return; }
+  const full = capFull(kind);
+  if (full) { log(`Capacité atteinte (${full}). Construis : ${CAP_BLD[CAP_OF[UNITS[kind].from]]}`); uiSound('error'); return; }
   const ps = producers(kind);
   ps.sort((a, b) => a.queue.length - b.queue.length);
   if (!ps[0].queueUnit(kind)) { log('Fonds insuffisants'); uiSound('error'); } else uiSound('click');
@@ -436,8 +447,10 @@ export function refreshSidebar() {
       b.hidden = tab !== activeTab;
       if (b.hidden) continue;
       const req = unitReq(G.me, key), ps = req ? [] : producers(key), st = unitStats(key, P.faction, P);
-      b.disabled = !!req || (P.money < st.cost && !ps.some(p => p.queue.includes(key)));
-      b.title = (req ? `Nécessite : ${req}. ` : '') + (tip || '');
+      const cg = CAP_OF[UNITS[key].from], cc = cg && capNow?.[cg], full = !!cc && cc.n >= cc.max;
+      b.disabled = !!req || ((P.money < st.cost || full) && !ps.some(p => p.queue.includes(key)));
+      b.classList.toggle('capfull', full);
+      b.title = (req ? `Nécessite : ${req}. ` : '') + (full ? `Capacité atteinte (${cc.n}/${cc.max}) : construis ${CAP_BLD[cg]}. ` : '') + (tip || '');
       b.querySelector('.cost').textContent = '$' + st.cost;
       const n = ps.reduce((a, p) => a + p.queue.filter(k => k === key).length, 0);
       const q = b.querySelector('.q'); q.hidden = !n; q.textContent = n;
@@ -703,7 +716,8 @@ export function updateUI(dt) {
   $('t-money').textContent = '$' + Math.floor(P.money);
   $('t-inc').textContent = `+${Math.round(P.income)}/s`;
   const pw = $('t-pow'); pw.querySelector('b').textContent = `${P.powUse} / ${P.powGen} MW`; pw.classList.toggle('low', P.lowPower);
-  $('t-pop').textContent = G.units.reduce((n, u) => n + (u.owner === G.me), 0);
+  capNow = capInfo(G.me);
+  for (const g of ['inf', 'veh', 'air']) { const e = $('t-cap-' + g); e.textContent = `${capNow[g].n}/${capNow[g].max}`; e.parentElement.classList.toggle('low', capNow[g].n >= capNow[g].max); }
   const eg = $('egauge'); eg.classList.toggle('low', P.lowPower); eg.firstElementChild.style.height = Math.round(Math.min(1, P.powGen ? (P.powGen - P.powUse) / P.powGen * 0.5 + 0.5 : 0) * 100) + '%';
   pw.title = `Production ${P.powGen}, consommation ${P.powUse}` + (P.lowPower ? '. Sous-alimentation : production et défenses ralenties' : '');
   $('t-cp').textContent = P.cp;
