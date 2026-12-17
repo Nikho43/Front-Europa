@@ -1,9 +1,10 @@
 // Interface : caméra, souris/clavier, sélection, ordres, barre latérale, minicarte, barres de vie.
-import { G, clamp, rand } from './state.js';
-import { BUILDINGS, FACTIONS, UNITS, unitStats } from './config.js';
+import { G, clamp, rand, hostile, allied } from './state.js';
+import { BUILDINGS, FACTIONS, UNITS, BUILD_CATS, CATS, TECH, unitStats } from './config.js';
 import { FOW, isExplored } from './fow.js';
-import { canPlace, placeBuilding } from './ai.js';
-import { hpFrac } from './entities.js';
+import { canPlace, placeBuilding, buildReq, unitReq } from './ai.js';
+import { hpFrac, canHit } from './entities.js';
+import { NODES, techState, buyTech, powersOf, usePower } from './powers.js';
 import { ui as uiSound, setVolume } from './audio.js';
 import { mat } from './models.js';
 
@@ -26,7 +27,24 @@ const ICONS = {
   helipad: '<circle cx="17" cy="11" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M13 6v10M21 6v10M13 11h8" stroke="currentColor" stroke-width="2"/>',
   heli: '<path d="M2 4h30" stroke="currentColor" stroke-width="2"/><path d="M17 4v4" stroke="currentColor" stroke-width="2"/><path d="M8 9h14l4 4-4 4H10zM22 13h10" fill="currentColor" stroke="currentColor" stroke-width="1.5"/>',
   arty: '<rect x="3" y="13" width="26" height="7" rx="3" fill="currentColor"/><rect x="6" y="7" width="13" height="7" fill="currentColor"/><path d="M17 9 33 2" stroke="currentColor" stroke-width="2.4"/>',
+  power: '<path d="M19 1 9 12h7l-3 9 11-12h-7z" fill="currentColor"/>',
+  def: '<path d="M17 1 4 5v6c0 5 5 9 13 11 8-2 13-6 13-11V5z" fill="none" stroke="currentColor" stroke-width="2"/>',
+  super: '<circle cx="17" cy="11" r="9" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17" cy="11" r="3" fill="currentColor"/><path d="M17 0v5M17 17v5M6 11h5M23 11h5" stroke="currentColor" stroke-width="2"/>',
+  base: '<path d="M3 20V9l7-4v4l7-4v4l7-4v15z" fill="currentColor"/>',
+  truck: '<rect x="2" y="7" width="20" height="9" fill="currentColor"/><rect x="22" y="10" width="8" height="6" fill="currentColor"/><circle cx="8" cy="18" r="2.5" fill="currentColor"/><circle cx="25" cy="18" r="2.5" fill="currentColor"/>',
+  jet: '<path d="M17 1l2 7 12 6v2l-12-2-1 5 4 2v1h-10v-1l4-2-1-5-12 2v-2l12-6z" fill="currentColor"/>',
+  drone: '<path d="M2 10h30M17 7v7M13 14l-4 5M21 14l4 5" stroke="currentColor" stroke-width="2.2" fill="none"/>',
+  ship: '<path d="M2 14h30l-4 6H6zM10 14V9h10v5M14 9V4" stroke="currentColor" stroke-width="1.6" fill="currentColor"/>',
+  sub: '<ellipse cx="17" cy="14" rx="15" ry="4" fill="currentColor"/><rect x="14" y="6" width="5" height="6" fill="currentColor"/>',
+  soldier: '<circle cx="17" cy="4" r="3" fill="currentColor"/><path d="M17 7v8m0 0-4 6m4-6 4 6M12 10h10" stroke="currentColor" stroke-width="2.4" fill="none"/>',
 };
+function iconOf(key) {
+  if (ICONS[key]) return ICONS[key];
+  const u = UNITS[key];
+  if (u) return u.model === 'soldier' ? ICONS.soldier : u.model === 'jet' ? ICONS.jet : u.model === 'drone' || u.model === 'loiter' ? ICONS.drone : u.model === 'heli' ? ICONS.heli : u.model === 'sub' ? ICONS.sub : u.model === 'ship' ? ICONS.ship : u.model === 'wheeled' ? ICONS.truck : u.top === 'arty' ? ICONS.arty : ICONS.tank;
+  const b = BUILDINGS[key];
+  return b ? ICONS[b.cat] || ICONS.base : ICONS.base;
+}
 
 export function log(msg) {
   const d = document.createElement('div'); d.textContent = msg; $('log').appendChild(d);
@@ -35,6 +53,7 @@ export function log(msg) {
 }
 
 export function initUI() {
+  G.log = log;
   ov = $('overlay'); octx = ov.getContext('2d');
   mini = $('mini'); mctx = mini.getContext('2d');
   resize(); window.addEventListener('resize', resize);
@@ -58,8 +77,14 @@ export function initUI() {
   $('rot-l').onclick = () => rotBy(Math.PI / 4);
   $('rot-r').onclick = () => rotBy(-Math.PI / 4);
   $('rot-n').onclick = () => { rotTarget = Math.round(G.camAngle / (Math.PI * 2)) * Math.PI * 2; };
+  $('b-tech').onclick = () => toggleTech();
+  $('info').addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) action(b.dataset.act); });
+  $('tech-close').onclick = () => toggleTech(false);
   buildSidebar();
+  buildTech();
   drawMiniBg();
+  targetRing = new G.THREE.Mesh(new G.THREE.RingGeometry(0.94, 1, 48), new G.THREE.MeshBasicMaterial({ color: 0xff5030, transparent: true, opacity: 0.8, depthWrite: false }));
+  targetRing.rotation.x = -Math.PI / 2; targetRing.visible = false; G.scene.add(targetRing);
   rallyMarker = new G.THREE.Mesh(new G.THREE.ConeGeometry(0.5, 1.6, 6), new G.THREE.MeshBasicMaterial({ color: 0xf0c040 }));
   rallyMarker.rotation.x = Math.PI; rallyMarker.visible = false; G.scene.add(rallyMarker);
 }
@@ -120,15 +145,15 @@ function toScreen(x, y, z, v = V()) {
   v.set(x, y, z).project(G.camera);
   return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight, front: v.z < 1 };
 }
-function entityY(e) { return e.isBuilding ? e.y + e.stats.h * 0.5 : e.air ? e.y : G.terrain.groundY(e.x, e.z) + (e.vehicle ? 1.2 : 1); }
+function entityY(e) { return e.isBuilding ? e.y + e.stats.h * 0.5 : e.air ? e.y : e.naval ? G.terrain.waterLevel + 1.5 : G.terrain.groundY(e.x, e.z) + (e.vehicle ? 1.2 : 1) + (e.dropY || 0); }
 
 function pick(sx, sy) {
   let best = null, bd = 1e9;
   const v = V();
   for (const u of G.units) {
-    if (u.dead || u.hidden) continue;
+    if (u.dead || u.hidden || u.inside) continue;
     const p = toScreen(u.x, entityY(u), u.z, v);
-    const d = Math.hypot(p.x - sx, p.y - sy), r = u.vehicle || u.air ? 26 : 16;
+    const d = Math.hypot(p.x - sx, p.y - sy), r = u.vehicle || u.air || u.naval ? 26 : 16;
     if (d < r && d < bd) { bd = d; best = u; }
   }
   if (best) return best;
@@ -151,8 +176,13 @@ function onDown(e) {
   mouse.x = e.clientX; mouse.y = e.clientY;
   if (G.over) return;
   if (e.button === 1) { mouse.mid = true; mouse.sx = e.clientX; e.preventDefault(); return; }
-  if (e.button === 2) { rightClick(e); return; }
+  if (e.button === 2) { if (targeting) { targeting = null; return; } rightClick(e); return; }
   if (e.button !== 0) return;
+  if (targeting) {
+    const g = groundAt(e.clientX, e.clientY);
+    if (g && usePower(G.me, targeting.id, g.x, g.z)) uiSound('done'); else uiSound('error');
+    targeting = null; return;
+  }
   if (placing) { tryPlace(); return; }
   mouse.down = true; mouse.sx = e.clientX; mouse.sy = e.clientY; mouse.box = false;
 }
@@ -171,7 +201,7 @@ function onUp(e) {
     const x0 = Math.min(mouse.sx, mouse.x), x1 = Math.max(mouse.sx, mouse.x), y0 = Math.min(mouse.sy, mouse.y), y1 = Math.max(mouse.sy, mouse.y);
     if (!add) clearSel();
     const v = V();
-    for (const u of G.units) if (u.owner === G.me && !u.dead) {
+    for (const u of G.units) if (u.owner === G.me && !u.dead && !u.downed) {
       const p = toScreen(u.x, entityY(u), u.z, v);
       if (p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1) select(u);
     }
@@ -211,7 +241,27 @@ function rightClick(e) {
     if (b && g) { b.rally = [g.x, g.z]; uiSound('click'); }
     return;
   }
-  if (hit && hit.owner !== G.me && (hit.owner >= 0 || hit.type === 'house')) {
+  // missions spéciales selon la cible
+  if (hit && hit.isUnit && hit.owner === G.me && hit.cargo && hit !== units[0]) {
+    const inf = units.filter(u => u.inf);
+    if (inf.length) { inf.forEach(u => u.mission('board', hit)); flash(hit.x, hit.z, 0x60c0ff); uiSound('click'); return; }
+  }
+  if (hit && hit.isBuilding && hit.owner >= 0) {
+    const eng = units.filter(u => u.stats.engineer), spies = units.filter(u => u.stats.spy), sf = units.filter(u => u.stats.c4);
+    if (allied(hit.owner, G.me)) {
+      if (eng.length && hit.hp < hit.maxHp) { eng.forEach(u => u.mission('repair', hit)); flash(hit.x, hit.z, 0x60c0ff); uiSound('click'); return; }
+    } else {
+      let used = false;
+      if (eng.length && hit.type !== 'hq') { eng.forEach(u => u.mission('capture', hit)); used = true; }
+      if (spies.length) { spies.forEach(u => u.mission('infiltrate', hit)); used = true; }
+      if (sf.length) { sf.forEach(u => u.mission('c4', hit)); used = true; }
+      if (used) {
+        for (const u of units) if (!u.stats.engineer && !u.stats.spy && !u.stats.c4) u.attack(hit);
+        flash(hit.x, hit.z, 0xffa040); uiSound('click'); return;
+      }
+    }
+  }
+  if (hit && !allied(hit.owner, G.me) && (hit.owner >= 0 || hit.type === 'house')) {
     for (const u of units) u.attack(hit);
     flash(hit.x, hit.z, 0xff4040);
   } else if (g) {
@@ -260,21 +310,26 @@ function onKey(e) {
   }
   if (e.code === 'KeyN') rotTarget = Math.round(G.camAngle / (Math.PI * 2)) * Math.PI * 2;
   if (e.code === 'KeyX') for (const s of G.selection) if (s.isUnit && s.owner === G.me) s.stop();
+  if (e.code === 'KeyU') action('unload');
+  if (e.code === 'KeyT') toggleTech();
   if (e.code === 'KeyH') { const hq = G.buildings.find(b => b.owner === G.me && b.type === 'hq') || G.buildings.find(b => b.owner === G.me); if (hq) centerOn(hq.x, hq.z); }
   if (e.code === 'Space') { e.preventDefault(); const s = [...G.selection][0]; if (s) centerOn(s.x, s.z); }
-  if (e.code === 'Escape') { if (placing) cancelPlace(); else clearSel(); }
+  if (e.code === 'Escape') { if (targeting) targeting = null; else if (!$('tech').hidden) toggleTech(false); else if (placing) cancelPlace(); else clearSel(); }
 }
 
 // ---------- Construction ----------
 function startPlace(type) {
   const P = G.players[G.me], st = BUILDINGS[type];
   if (P.money < st.cost) { log('Fonds insuffisants'); uiSound('error'); return; }
-  if (st.needs && !G.buildings.some(b => b.owner === G.me && b.type === st.needs && b.progress >= 1 && !b.dead)) { log(`Nécessite : ${BUILDINGS[st.needs].name}`); uiSound('error'); return; }
+  const req = buildReq(G.me, type);
+  if (req) { log(`Nécessite : ${req}`); uiSound('error'); return; }
+  targeting = null;
   cancelPlace();
   placing = type;
   ghost = new G.THREE.Mesh(new G.THREE.BoxGeometry(st.w, st.h, st.d), new G.THREE.MeshBasicMaterial({ color: 0x50ff50, transparent: true, opacity: 0.35, depthWrite: false }));
   G.scene.add(ghost);
   if (st.onOil) log('Pose le derrick sur une tache de pétrole');
+  if (st.shore) log('Pose le chantier naval au bord d\'une eau profonde');
 }
 function cancelPlace() { placing = null; if (ghost) { G.scene.remove(ghost); ghost = null; } refreshSidebar(); }
 function ghostPos() {
@@ -287,23 +342,38 @@ function tryPlace() {
   const p = ghostPos(); if (!p) return;
   const b = placeBuilding(G.me, placing, p[0], p[1]);
   if (b) { uiSound('click'); cancelPlace(); }
-  else { log(BUILDINGS[placing].onOil ? 'Il faut une tache de pétrole libre près de ta base' : 'Emplacement impossible : trop loin de ta base ou occupé'); uiSound('error'); }
+  else { const st = BUILDINGS[placing]; log(st.onOil ? 'Il faut une tache de pétrole libre près de ta base' : st.shore ? 'Il faut une rive d\'eau profonde près de ta base' : 'Emplacement impossible : trop loin de ta base ou occupé'); uiSound('error'); }
 }
 
-// ---------- Barre latérale ----------
+// ---------- Barre latérale : onglets de construction et de production ----------
 const sideBtns = [];
+// un seul onglet actif pour la construction et la production : la grille affiche son contenu
+let activeTab = 'base';
+function mkTabs(id, tabs) {
+  const el = $(id); el.innerHTML = '';
+  for (const [k, label] of Object.entries(tabs)) {
+    const b = document.createElement('button'); b.textContent = label; b.dataset.k = k; b.setAttribute('role', 'tab');
+    b.onclick = () => { activeTab = k; syncTabs(); refreshSidebar(); };
+    el.appendChild(b);
+  }
+}
+function syncTabs() { for (const b of document.querySelectorAll('#build-tabs button, #prod-tabs button')) { b.classList.toggle('on', b.dataset.k === activeTab); b.setAttribute('aria-selected', b.dataset.k === activeTab); } }
 function buildSidebar() {
   const P = G.players[G.me];
-  const mk = (parent, key, label, cost, onL, onR) => {
+  mkTabs('build-tabs', BUILD_CATS);
+  mkTabs('prod-tabs', CATS);
+  syncTabs();
+  const mk = (parent, key, label, cost, tab, onL, onR, tip) => {
     const b = document.createElement('button'); b.className = 'it';
-    b.innerHTML = `<svg viewBox="0 0 34 22">${ICONS[key]}</svg><span>${label}</span><span class="cost">$${cost}</span><span class="q" hidden></span><span class="pg"></span>`;
+    b.innerHTML = `<svg viewBox="0 0 34 22">${iconOf(key)}</svg><span class="lb"></span><span class="cost">$${cost}</span><span class="q" hidden></span><span class="pg"></span>`;
+    b.querySelector('.lb').textContent = label;
     b.onclick = onL; b.oncontextmenu = e => { e.preventDefault(); onR?.(); };
-    $(parent).appendChild(b); sideBtns.push({ b, key }); return b;
+    $('items').appendChild(b); sideBtns.push({ b, key, tab, tip }); return b;
   };
-  for (const t of ['barracks', 'factory', 'derrick', 'turret', 'helipad']) mk('build', t, BUILDINGS[t].name.replace(' pétrolier', '').replace(' de blindés', ''), BUILDINGS[t].cost, () => startPlace(t), cancelPlace);
-  for (const k of ['inf', 'rocket', 'tank', 'arty', 'heli']) {
-    const st = unitStats(k, P.faction);
-    mk({ barracks: 'prod-inf', factory: 'prod-veh', helipad: 'prod-air' }[UNITS[k].from], k, st.name, st.cost, () => queue(k), () => unqueue(k));
+  for (const [t, st] of Object.entries(BUILDINGS)) if (t !== 'hq') mk('build', t, st.name, st.cost, st.cat, () => startPlace(t), cancelPlace, st.desc);
+  for (const [k, u] of Object.entries(UNITS)) {
+    const st = unitStats(k, P.faction, P);
+    mk('prod', k, st.name, st.cost, u.cat, () => queue(k), () => unqueue(k), u.desc);
   }
 }
 function producers(kind) {
@@ -311,28 +381,36 @@ function producers(kind) {
   return G.buildings.filter(b => b.owner === G.me && b.type === from && b.progress >= 1 && !b.dead);
 }
 function queue(kind) {
+  const req = unitReq(G.me, kind);
+  if (req) { log(`Nécessite : ${req}`); uiSound('error'); return; }
   const ps = producers(kind);
-  if (!ps.length) { log(`Construis d'abord : ${BUILDINGS[UNITS[kind].from].name}`); uiSound('error'); return; }
   ps.sort((a, b) => a.queue.length - b.queue.length);
   if (!ps[0].queueUnit(kind)) { log('Fonds insuffisants'); uiSound('error'); } else uiSound('click');
 }
 function unqueue(kind) {
   for (const b of producers(kind)) {
     const i = b.queue.lastIndexOf(kind);
-    if (i >= 0) { b.queue.splice(i, 1); if (i === 0) b.prod = 0; G.players[G.me].money += unitStats(kind, G.players[G.me].faction).cost; return; }
+    if (i >= 0) { b.queue.splice(i, 1); if (i === 0) b.prod = 0; const P = G.players[G.me]; P.money += unitStats(kind, P.faction, P).cost; return; }
   }
 }
 export function refreshSidebar() {
   const P = G.players[G.me];
-  for (const { b, key } of sideBtns) {
+  const alive = G.buildings.some(x => x.owner === G.me && !x.dead);
+  for (const { b, key, tab, tip } of sideBtns) {
     if (BUILDINGS[key]) {
-      const st = BUILDINGS[key];
-      const req = !st.needs || G.buildings.some(x => x.owner === G.me && x.type === st.needs && x.progress >= 1 && !x.dead);
-      b.disabled = P.money < st.cost || !req || !G.buildings.some(x => x.owner === G.me && !x.dead);
+      b.hidden = tab !== activeTab;
+      if (b.hidden) continue;
+      const st = BUILDINGS[key], req = buildReq(G.me, key);
+      b.disabled = P.money < st.cost || !!req || !alive;
+      b.title = (req ? `Nécessite : ${req}. ` : '') + (tip || '') + (st.power ? ` (énergie ${st.power > 0 ? '+' : ''}${st.power})` : '');
       b.classList.toggle('arm', placing === key);
     } else {
-      const ps = producers(key), st = unitStats(key, P.faction);
-      b.disabled = !ps.length || P.money < st.cost && !ps.some(p => p.queue.includes(key));
+      b.hidden = tab !== activeTab;
+      if (b.hidden) continue;
+      const req = unitReq(G.me, key), ps = req ? [] : producers(key), st = unitStats(key, P.faction, P);
+      b.disabled = !!req || (P.money < st.cost && !ps.some(p => p.queue.includes(key)));
+      b.title = (req ? `Nécessite : ${req}. ` : '') + (tip || '');
+      b.querySelector('.cost').textContent = '$' + st.cost;
       const n = ps.reduce((a, p) => a + p.queue.filter(k => k === key).length, 0);
       const q = b.querySelector('.q'); q.hidden = !n; q.textContent = n;
       const cur = ps.find(p => p.queue[0] === key);
@@ -344,25 +422,118 @@ export function refreshSidebar() {
 function refreshInfo() {
   const sel = [...G.selection].filter(s => !s.dead);
   const el = $('info');
-  if (!sel.length) { el.innerHTML = '<span class="sm">Rien de sélectionné. Clique sur une unité ou trace un cadre.</span>'; return; }
+  if (!sel.length) { lastInfo = ''; el.innerHTML = '<span class="sm">Rien de sélectionné. Clique sur une unité ou trace un cadre.</span>'; return; }
+  const acts = [];
+  let html = '';
+  const transports = sel.filter(s => s.isUnit && s.owner === G.me && s.cargo?.length);
+  if (transports.length) acts.push(['unload', `Décharger (U) · ${transports.reduce((a, t) => a + t.cargo.length, 0)}`]);
   if (sel.length === 1) {
     const e = sel[0];
-    const owner = e.owner >= 0 ? FACTIONS[G.players[e.owner].faction].name : 'Civil';
-    const name = e.isUnit ? e.stats.name : e.stats.name;
+    const owner = e.owner >= 0 ? FACTIONS[G.players[e.owner].faction].name + (e.owner === G.me ? '' : allied(e.owner, G.me) ? ' (allié)' : ' (ennemi)') : 'Civil';
     let extra = '';
     if (e.isBuilding && e.progress < 1) extra = `Construction ${Math.round(e.progress * 100)} %`;
     else if (e.isBuilding && e.queue?.length) extra = `Production : ${e.queue.length} en file`;
+    else if (e.isBuilding && e.stats.super) extra = `Charge ${Math.round(e.charge * 100)} %`;
     else if (e.isBuilding && e.stats.income) extra = `Revenu +${e.stats.income}/s`;
-    else if (e.isUnit) extra = `Portée ${Math.round(e.stats.range)} · Dégâts ${Math.round(e.stats.dmg)}`;
-    if (e.isBuilding && e.owner === G.me && e.stats.produces) extra += '<br>Clic droit au sol : point de ralliement';
-    el.innerHTML = `<div class="n"></div><div class="sm">${owner}</div><div class="bar"><i style="width:${hpFrac(e) * 100}%;background:${barColor(hpFrac(e))}"></i></div><div class="sm">${Math.max(0, Math.round(e.hp))} / ${e.maxHp} PV</div><div class="sm">${extra}</div>`;
-    el.querySelector('.n').textContent = name;
+    else if (e.isBuilding && e.stats.desc) extra = e.stats.desc;
+    else if (e.isUnit) {
+      extra = e.stats.weapon !== 'none' ? `Portée ${Math.round(e.stats.range)} · Dégâts ${Math.round(e.stats.dmg)}` : e.stats.desc;
+      if (e.cargo) extra += `<br>À bord : ${e.cargo.length} / ${e.stats.transport}`;
+      if (e.fuel !== null && e.fuel !== undefined) extra += `<br>Carburant ${Math.round(e.fuel * 100)} %${e.fuel <= 0 ? ' (à sec)' : e.grounded ? ' (au sol, plein en cours)' : ''}`;
+      if (e.plane) extra += `<br>Munitions : ${e.ammo} / ${e.stats.ammo}${e.landed ? ' (réarmement)' : ''}`;
+      if (e.downed) extra = 'Blessé, attend les secours';
+      if (e.stats.stealth) extra += '<br>Furtif';
+    }
+    if (e.isBuilding && e.owner === G.me && Object.values(UNITS).some(u => u.from === e.type)) extra += '<br>Clic droit au sol : point de ralliement';
+    html = `<div class="n">${e.name}</div><div class="sm">${owner}</div><div class="bar"><i style="width:${hpFrac(e) * 100}%;background:${barColor(hpFrac(e))}"></i></div><div class="sm">${Math.max(0, Math.round(e.hp))} / ${Math.round(e.maxHp)} PV</div><div class="sm">${extra || ''}</div>`;
   } else {
     const counts = {};
     for (const s of sel) if (s.isUnit) counts[s.stats.name] = (counts[s.stats.name] || 0) + 1;
-    el.innerHTML = `<div class="n">${sel.length} unités</div>` + Object.entries(counts).map(([k, v]) => `<div class="sm">${v} × ${k}</div>`).join('');
+    html = `<div class="n">${sel.length} unités</div>` + Object.entries(counts).map(([k, v]) => `<div class="sm">${v} × ${k}</div>`).join('');
+  }
+  if (acts.length) html += '<div class="acts">' + acts.map(([k, label]) => `<button data-act="${k}">${label}</button>`).join('') + '</div>';
+  if (html !== lastInfo) { el.innerHTML = html; lastInfo = html; }
+}
+let lastInfo = '';
+function action(k) {
+  if (k === 'unload') {
+    let n = 0;
+    for (const s of G.selection) if (s.isUnit && s.owner === G.me && s.cargo) n += s.unload();
+    if (!n && [...G.selection].some(s => s.cargo?.length)) log('Impossible de débarquer ici : approche-toi de la terre ferme');
+    uiSound('click'); infoT = 0;
   }
 }
+
+// ---------- Roue technologique ----------
+// Vraie roue : 6 secteurs (branches) × 4 anneaux (niveaux), du centre vers l'extérieur.
+function buildTech() {
+  const wheel = $('wheel');
+  const branches = Object.entries(TECH), n = branches.length, R0 = 92, W = 68;
+  const pt = (r, a) => `${(Math.cos(a) * r).toFixed(1)} ${(Math.sin(a) * r).toFixed(1)}`;
+  const wrap = (t, max = 15) => { const out = []; let line = ''; for (const w of t.split(' ')) { if ((line + ' ' + w).trim().length > max && line) { out.push(line); line = w; } else line = (line + ' ' + w).trim(); } out.push(line); return out; };
+  let svg = `<svg viewBox="-470 -440 940 880" role="group" aria-label="Roue technologique"><circle r="${R0 - 4}" class="hubc"/><text class="hubn" y="8" id="cp-hub">0</text><text class="hubs" y="30">PC</text>`;
+  branches.forEach(([bk, br], bi) => {
+    const a0 = -Math.PI / 2 - Math.PI / n + bi * (Math.PI * 2 / n) + 0.012, a1 = a0 + Math.PI * 2 / n - 0.024, am = (a0 + a1) / 2;
+    br.nodes.forEach((nd, ti) => {
+      const r0 = R0 + ti * W + 2, r1 = R0 + (ti + 1) * W - 2;
+      const d = `M${pt(r0, a0)} L${pt(r1, a0)} A${r1} ${r1} 0 0 1 ${pt(r1, a1)} L${pt(r0, a1)} A${r0} ${r0} 0 0 0 ${pt(r0, a0)}Z`;
+      const rm = (r0 + r1) / 2, cx = Math.cos(am) * rm, cy = Math.sin(am) * rm;
+      const lines = wrap(nd.name, ti === 0 ? 12 : 15);
+      const kind = nd.kind === 'power' ? 'pouvoir' : nd.kind === 'unlock' ? 'superarme' : 'passif';
+      svg += `<g class="tn" data-id="${nd.id}" tabindex="0"><title>${nd.name} : ${nd.desc} (${NODES[nd.id].cost} PC)</title><path d="${d}"/>`;
+      lines.forEach((l, k) => { svg += `<text x="${cx.toFixed(1)}" y="${(cy + (k - lines.length / 2) * 13 + 4).toFixed(1)}">${l}</text>`; });
+      svg += `<text class="c" x="${cx.toFixed(1)}" y="${(cy + lines.length / 2 * 13 + 8).toFixed(1)}">${NODES[nd.id].cost} PC · ${kind}</text></g>`;
+    });
+    const lr = R0 + 4 * W + 26;
+    svg += `<text class="brl" x="${(Math.cos(am) * lr).toFixed(1)}" y="${(Math.sin(am) * lr + 5).toFixed(1)}">${br.name}</text>`;
+  });
+  wheel.innerHTML = svg + '</svg>';
+  for (const g of wheel.querySelectorAll('.tn')) {
+    const buy = () => { if (buyTech(G.me, g.dataset.id)) { uiSound('done'); refreshTech(); buildPowers(); } else uiSound('error'); };
+    g.addEventListener('click', buy); g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); buy(); } });
+  }
+}
+function refreshTech() {
+  const P = G.players[G.me];
+  $('cp-n').textContent = P.cp; $('cp-hub').textContent = P.cp;
+  for (const b of $('wheel').querySelectorAll('.tn')) b.setAttribute('class', 'tn ' + techState(P, b.dataset.id));
+}
+function toggleTech(show = $('tech').hidden) {
+  $('tech').hidden = !show;
+  if (show) refreshTech();
+}
+
+// ---------- Barre des pouvoirs ----------
+let targeting = null, powerSig = '', targetRing;
+function buildPowers() {
+  const list = powersOf(G.me), sig = list.map(p => p.id).join();
+  if (sig === powerSig) return;
+  powerSig = sig;
+  const bar = $('powers'); bar.innerHTML = '';
+  bar.hidden = !list.length;
+  for (const p of list) {
+    const b = document.createElement('button'); b.className = 'pw' + (p.sup ? ' sup' : ''); b.dataset.id = p.id;
+    b.innerHTML = '<span class="nm"></span><span class="cdw"><i></i></span>';
+    b.querySelector('.nm').textContent = p.name; b.title = p.desc || '';
+    b.onclick = () => {
+      const q = powersOf(G.me).find(x => x.id === p.id);
+      if (!q?.ready) { uiSound('error'); return; }
+      if (q.target === 'self') { usePower(G.me, q.id, 0, 0); uiSound('done'); return; }
+      targeting = q; cancelPlace(); log(`${q.name} : clique sur la carte pour choisir la cible (clic droit pour annuler)`);
+    };
+    bar.appendChild(b);
+  }
+}
+function refreshPowers() {
+  buildPowers();
+  const list = powersOf(G.me);
+  for (const b of $('powers').children) {
+    const p = list.find(x => x.id === b.dataset.id); if (!p) continue;
+    b.classList.toggle('ready', p.ready); b.classList.toggle('arm', targeting?.id === p.id);
+    b.querySelector('i').style.width = (Math.min(1, p.frac) * 100) + '%';
+  }
+}
+
 const barColor = f => (f > 0.6 ? '#5fc25a' : f > 0.3 ? '#e0b43c' : '#e0503c');
 
 // ---------- Minicarte ----------
@@ -406,11 +577,11 @@ function drawMini() {
     mctx.drawImage(fowCv, 0, 0, W, W);
   }
   for (const b of G.buildings) if (!b.dead && !b.hidden) {
-    mctx.fillStyle = FACTIONS[G.players[b.owner].faction].css;
+    mctx.fillStyle = G.players[b.owner].css;
     mctx.fillRect(mx(b.x) - b.w * s / 2, mx(b.z) - b.d * s / 2, Math.max(4, b.w * s), Math.max(4, b.d * s));
   }
   for (const u of G.units) if (!u.dead && !u.hidden) {
-    mctx.fillStyle = G.selection.has(u) ? '#fff' : FACTIONS[G.players[u.owner].faction].css;
+    mctx.fillStyle = G.selection.has(u) ? '#fff' : G.players[u.owner].css;
     mctx.fillRect(mx(u.x) - 1.5, mx(u.z) - 1.5, u.vehicle ? 4 : 3, u.vehicle ? 4 : 3);
   }
   // champ de vision
@@ -447,6 +618,14 @@ export function updateUI(dt) {
   const P = G.players[G.me];
   $('t-money').textContent = '$' + Math.floor(P.money);
   $('t-inc').textContent = `+${Math.round(P.income)}/s`;
+  const pw = $('t-pow'); pw.textContent = `Énergie ${P.powGen - P.powUse >= 0 ? '+' : ''}${P.powGen - P.powUse}`; pw.classList.toggle('low', P.lowPower);
+  pw.title = `Production ${P.powGen}, consommation ${P.powUse}` + (P.lowPower ? '. Sous-alimentation : production et défenses ralenties' : '');
+  $('t-cp').textContent = `PC ${P.cp}`;
+  if (targeting) {
+    const g = groundAt(mouse.x, mouse.y);
+    targetRing.visible = !!g;
+    if (g) { const r = targeting.r || 12; targetRing.scale.setScalar(r); targetRing.position.set(g.x, G.terrain.groundY(g.x, g.z) + 0.4, g.z); }
+  } else targetRing.visible = false;
   // fantôme de construction
   if (placing && ghost) {
     const p = ghostPos();
@@ -460,11 +639,11 @@ export function updateUI(dt) {
     const f = flashes[i]; f.t -= dt; f.m.scale.setScalar(1 + (0.5 - f.t) * 3); f.m.material.opacity = f.t * 2;
     if (f.t <= 0) { G.scene.remove(f.m); flashes.splice(i, 1); }
   }
-  const selB = [...G.selection].find(s => s.isBuilding && s.owner === G.me && s.stats.produces);
+  const selB = [...G.selection].find(s => s.isBuilding && s.owner === G.me && Object.values(UNITS).some(u => u.from === s.type));
   rallyMarker.visible = !!selB;
   if (selB) rallyMarker.position.set(selB.rally[0], G.terrain.groundY(selB.rally[0], selB.rally[1]) + 1.2 + Math.sin(G.time * 4) * 0.2, selB.rally[1]);
 
-  miniT -= dt; if (miniT <= 0 || G.camAngle !== lastAng) { if (miniT <= 0) { miniT = 0.2; refreshSidebar(); } lastAng = G.camAngle; drawMini(); }
+  miniT -= dt; if (miniT <= 0 || G.camAngle !== lastAng) { if (miniT <= 0) { miniT = 0.2; refreshSidebar(); refreshPowers(); if (!$('tech').hidden) refreshTech(); } lastAng = G.camAngle; drawMini(); }
   infoT -= dt; if (infoT <= 0) { infoT = 0.25; refreshInfo(); }
   drawOverlay();
 }
@@ -477,9 +656,21 @@ function drawOverlay() {
     const f = hpFrac(e);
     c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(p.x - w / 2 - 1, p.y - 1, w + 2, 5);
     c.fillStyle = barColor(f); c.fillRect(p.x - w / 2, p.y, w * f, 3);
+    if (e.fuel !== null && e.fuel !== undefined && (G.selection.has(e) || e.fuel < 0.25) && allied(e.owner, G.me)) {
+      c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(p.x - w / 2 - 1, p.y + 4, w + 2, 4);
+      c.fillStyle = e.fuel < 0.25 ? '#e08a3c' : '#5aa0d8'; c.fillRect(p.x - w / 2, p.y + 5, w * e.fuel, 2);
+    }
     if (e.isBuilding && e.progress < 1) { c.fillStyle = '#d4a23a'; c.fillRect(p.x - w / 2, p.y + 5, w * e.progress, 3); }
   };
-  for (const u of G.units) if (!u.dead && !u.hidden && (G.selection.has(u) || u.hp < u.maxHp)) bar(u, entityY(u) + (u.vehicle ? 2.4 : u.air ? 2.6 : 1.6), u.vehicle || u.air ? 34 : 20);
+  for (const u of G.units) if (!u.dead && !u.hidden && !u.inside && (G.selection.has(u) || u.hp < u.maxHp)) {
+    if (u.downed) {   // croix rouge au-dessus des blessés
+      if (!allied(u.owner, G.me)) continue;
+      const p = toScreen(u.x, entityY(u) + 1.2, u.z, v); if (!p.front) continue;
+      c.fillStyle = u.rescuer ? '#e0c060' : '#e04030'; c.fillRect(p.x - 5, p.y - 1.5, 10, 3); c.fillRect(p.x - 1.5, p.y - 5, 3, 10);
+      continue;
+    }
+    bar(u, entityY(u) + (u.vehicle ? 2.4 : u.air || u.naval ? 2.6 : 1.6), u.vehicle || u.air || u.naval ? 34 : 20);
+  }
   for (const b of G.buildings) if (!b.dead && !b.hidden && (G.selection.has(b) || b.hp < b.maxHp || b.progress < 1)) bar(b, b.y + b.stats.h + 2, 60);
   for (const b of G.props) if (!b.dead && G.selection.has(b)) bar(b, b.y + 8, 50);
   if (mouse.down && mouse.box) {

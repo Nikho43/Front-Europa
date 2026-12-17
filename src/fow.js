@@ -1,6 +1,7 @@
 // Brouillard de guerre : grille de visibilité (noir = jamais vu, sombre = exploré, clair = vu maintenant).
 // Une texture est échantillonnée par tous les matériaux du décor via patchMaterial().
-import { G } from './state.js';
+import { G, allied } from './state.js';
+import { visibleTo } from './entities.js';
 import { BUILDING_SIGHT } from './config.js';
 
 const CELL = 4;
@@ -80,9 +81,9 @@ export function updateFow(dt) {
   FOW.uniforms.fowOn.value = G.opts.fow ? 1 : 0;
   if (G.opts.fow) {
     FOW.visible.fill(0);
-    for (const u of G.units) if (u.owner === me && !u.dead) stamp(u.x, u.z, u.stats.sight || 26);
-    for (const b of G.buildings) if (b.owner === me && !b.dead) stamp(b.x, b.z, b.type === 'turret' ? 34 : BUILDING_SIGHT + Math.max(b.w, b.d) / 2);
-    if (G.reveal) for (const r of G.reveal) if (r.t > G.time) stamp(r.x, r.z, r.r);
+    for (const u of G.units) if (allied(u.owner, me) && !u.dead) stamp(u.x, u.z, u.stats.sight || 26);
+    for (const b of G.buildings) if (allied(b.owner, me) && !b.dead && !b.stats.mines) stamp(b.x, b.z, b.stats.obstacle ? 8 : b.stats.weapon ? 34 : BUILDING_SIGHT + Math.max(b.w, b.d) / 2);
+    if (G.reveal) for (const r of G.reveal) if (r.t > G.time && allied(r.owner, me)) stamp(r.x, r.z, r.r);
     const d = FOW.data, v = FOW.visible, e = FOW.explored;
     for (let k = 0; k < d.length; k++) {
       const target = v[k] ? 255 : e[k] ? 110 : 0;
@@ -92,13 +93,16 @@ export function updateFow(dt) {
     FOW.tex.needsUpdate = true;
   }
   // visibilité des entités adverses
+  const sig = G.players[me].tech.has('sigint');
   for (const u of G.units) {
-    const show = u.owner === me || isVisible(u.x, u.z);
+    if (u.dropY > 0 && allied(u.owner, me)) { u.mesh.visible = true; u.hidden = false; continue; }
+    const show = allied(u.owner, me) || (isVisible(u.x, u.z) && visibleTo(u, me));
     u.mesh.visible = show; u.hidden = !show;
   }
   for (const b of G.buildings) {
-    if (b.owner === me) { b.hidden = false; continue; }
-    if (isVisible(b.x, b.z)) b.seen = true;
+    if (allied(b.owner, me)) { b.hidden = false; b.parts.group.visible = true; continue; }
+    if (b.stats.mines) { const v = visibleTo(b, me) && isVisible(b.x, b.z); b.parts.group.visible = v; b.hidden = !v; continue; }
+    if (isVisible(b.x, b.z) || sig) b.seen = true;
     b.parts.group.visible = !!b.seen || !G.opts.fow; b.hidden = !b.seen && G.opts.fow;
   }
 }

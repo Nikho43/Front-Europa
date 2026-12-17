@@ -69,18 +69,31 @@ export function initEffects() {
   const lines = new THREE.LineSegments(tg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
   lines.frustumCulled = false; G.scene.add(lines);
   fx = {
-    add: new Particles(4000, true), norm: new Particles(5000, false),
-    bodies: [], decals: [], emitters: [],
+    add: new Particles(5000, true), norm: new Particles(9000, false),
+    bodies: [], decals: [], emitters: [], beams: [],
     tracers: { list: [], tp, tc, tg, cap: tracerCap },
     decalGeo: new THREE.CircleGeometry(1, 9),
     bloodMat: [0x4a0808, 0x5a0b0b, 0x380606].map(c => patchMaterial(new THREE.MeshLambertMaterial({ color: c, transparent: true, opacity: 0.92, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }))),
+    dirtMat: patchMaterial(new THREE.MeshLambertMaterial({ color: 0x2a2219, transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })),
     scorchMat: patchMaterial(new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })),
   };
   window.addEventListener('resize', () => { fx.add.mat.uniforms.scale.value = fx.norm.mat.uniforms.scale.value = window.innerHeight * 0.5; });
 }
 
-export function explosion(x, y, z, power = 1) {
+export function explosion(x, y, z, power = 1, air = false) {
   const p = power;
+  const T0 = G.terrain;
+  if (!air && T0 && T0.height(x, z) < T0.waterLevel - 0.2 && y < T0.waterLevel + 1.5) { waterSplash(x, z, power); return; }
+  // colonne de terre et de fumée qui reste en l'air (impacts au sol)
+  if (!air && p >= 0.75) {
+    const n = 14 * p;
+    for (let i = 0; i < n; i++) {
+      const a = rand(0, 6.28), s = rand(0.5, 3) * Math.sqrt(p), gr = rand(0.17, 0.3);
+      fx.norm.spawn(x + rand(-0.8, 0.8) * p, y + rand(0, 1.5), z + rand(-0.8, 0.8) * p, Math.cos(a) * s, rand(5, 15) * Math.sqrt(p), Math.sin(a) * s,
+        rand(2.5, 4.5) * p, gr * 1.15, gr, gr * 0.82, 0.85, rand(3.5, 7), 3.4, 2.2);
+    }
+    for (let i = 0; i < 6 * p; i++) fx.norm.spawn(x + rand(-2, 2) * p, y + rand(0.5, 2), z + rand(-2, 2) * p, rand(-0.6, 0.6), rand(0.4, 1.2), rand(-0.6, 0.6), rand(4, 7) * p, 0.42, 0.41, 0.4, 0.45, rand(8, 14), 2.6, -0.05);
+  }
   // éclair
   fx.add.spawn(x, y + 1, z, 0, 0, 0, 9 * p, 1, 0.9, 0.6, 1, 0.12, 1.5);
   for (let i = 0; i < 22 * p; i++) {
@@ -103,7 +116,60 @@ export function explosion(x, y, z, power = 1) {
     const a = rand(0, 6.28), s = rand(8, 20);
     fx.add.spawn(x, y + 1, z, Math.cos(a) * s, rand(6, 18), Math.sin(a) * s, 0.35, 1, 0.8, 0.3, 1, rand(0.4, 1), 1, 20);
   }
-  if (T && power >= 1) scorchDecal(x, z, 1.8 * power);
+  if (T && power >= 1 && !air) { scorchDecal(x, z, 1.8 * power); dirtSplatter(x, z, power); }
+}
+
+// Gerbe d'eau
+export function waterSplash(x, z, p = 1) {
+  const y = G.terrain.waterLevel;
+  for (let i = 0; i < 30 * p; i++) {
+    const a = rand(0, 6.28), s = rand(0.5, 4) * Math.sqrt(p);
+    fx.norm.spawn(x, y, z, Math.cos(a) * s, rand(8, 22) * Math.sqrt(p), Math.sin(a) * s, rand(1, 2.5) * p, 0.78, 0.82, 0.85, 0.85, rand(1, 2.2), 2.2, 18);
+  }
+  for (let i = 0; i < 8 * p; i++) fx.norm.spawn(x + rand(-2, 2), y + 0.3, z + rand(-2, 2), rand(-1, 1), 0.5, rand(-1, 1), rand(2, 4) * p, 0.8, 0.84, 0.86, 0.5, rand(2, 3), 2.5, 0);
+}
+
+// Éclaboussures de terre sombre autour d'un cratère
+function dirtSplatter(x, z, p) {
+  const T = G.terrain;
+  for (let k = 0; k < 4 + p * 4; k++) {
+    const a = rand(0, 6.28), r = rand(1.2, 3.8) * p, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+    const m = new G.THREE.Mesh(fx.decalGeo, fx.dirtMat);
+    m.rotation.x = -Math.PI / 2; m.rotation.z = a; m.scale.set(rand(0.3, 0.9) * p, rand(0.15, 0.4) * p, 1);
+    m.position.set(px, T.height(px, pz) + 0.08, pz);
+    G.scene.add(m); fx.decals.push({ m, t: 120 });
+  }
+  trimDecals();
+}
+
+// Champignon nucléaire
+export function nukeFx(x, z) {
+  const T = G.terrain, y = T.height(x, z);
+  fx.add.spawn(x, y + 6, z, 0, 0, 0, 120, 1, 0.95, 0.8, 1, 0.6, 2);
+  for (let i = 0; i < 260; i++) {
+    const a = rand(0, 6.28), s = rand(10, 45);
+    fx.norm.spawn(x, y + 1, z, Math.cos(a) * s, rand(0, 3), Math.sin(a) * s, rand(5, 9), 0.36, 0.32, 0.28, 0.8, rand(4, 8), 3, -0.2);
+  }
+  for (let i = 0; i < 180; i++) {
+    const h = rand(0, 1);
+    fx.norm.spawn(x + rand(-3, 3), y + 2, z + rand(-3, 3), rand(-1.5, 1.5), 18 + h * 28, rand(-1.5, 1.5), rand(5, 9), 0.4, 0.35, 0.3, 0.85, rand(6, 12), 3.5, 6);
+  }
+  for (let i = 0; i < 160; i++) {
+    const a = rand(0, 6.28), s = rand(4, 16);
+    fx.add.spawn(x, y + 40 + rand(-6, 6), z, Math.cos(a) * s, rand(-1, 4), Math.sin(a) * s, rand(8, 14), 1, rand(0.35, 0.6), 0.1, 0.9, rand(2, 5), 2.5, 0);
+    fx.norm.spawn(x, y + 42, z, Math.cos(a) * s * 1.4, rand(-1, 3), Math.sin(a) * s * 1.4, rand(8, 14), 0.3, 0.27, 0.25, 0.8, rand(10, 18), 3, -0.15);
+  }
+  explosion(x, y, z, 4);
+  for (let k = 0; k < 10; k++) scorchDecal(x + rand(-14, 14), z + rand(-14, 14), rand(6, 12));
+}
+
+// Rayon (laser) : cylindre lumineux temporaire
+export function beam(ax, ay, az, bx, by, bz, t = 0.15, color = 0xff4030, w = 0.5) {
+  const THREE = G.THREE, len = Math.hypot(bx - ax, by - ay, bz - az);
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(w, w, len, 6, 1, true), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
+  m.position.set((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2);
+  m.lookAt(bx, by, bz); m.rotateX(Math.PI / 2);
+  G.scene.add(m); fx.beams.push({ m, t });
 }
 
 export function smokePuff(x, y, z, s = 1, dark = 0.15) {
@@ -203,6 +269,10 @@ export function updateEffects(dt) {
       b.v.y *= -0.25; b.v.x *= 0.55; b.v.z *= 0.55; b.w.multiplyScalar(0.5);
       if (b.v.lengthSq() < 1.2) b.settled = true;
     }
+  }
+  for (let i = fx.beams.length - 1; i >= 0; i--) {
+    const b = fx.beams[i]; b.t -= dt; b.m.material.opacity = Math.max(0, b.t * 5);
+    if (b.t <= 0) { G.scene.remove(b.m); b.m.geometry.dispose(); fx.beams.splice(i, 1); }
   }
   // décals
   for (let i = fx.decals.length - 1; i >= 0; i--) {

@@ -5,15 +5,15 @@ import { patchMaterial } from './fow.js';
 
 const PALETTES = {
   // Palettes ternes, style plaine d'Europe de l'Est
-  summer: { grassA: [0.25, 0.29, 0.17], grassB: [0.33, 0.34, 0.21], dirt: [0.31, 0.26, 0.20], rock: [0.36, 0.35, 0.33], sand: [0.42, 0.39, 0.31], canopy: [0x4a5c3a, 0x56603c, 0x3c4a32], water: 0x2c383b },
-  autumn: { grassA: [0.31, 0.28, 0.17], grassB: [0.37, 0.31, 0.19], dirt: [0.27, 0.21, 0.16], rock: [0.34, 0.33, 0.31], sand: [0.38, 0.34, 0.27], canopy: [0x7a5a38, 0x8a683c, 0x5e5a38], water: 0x283234 },
-  winter: { grassA: [0.70, 0.71, 0.72], grassB: [0.62, 0.63, 0.64], dirt: [0.38, 0.36, 0.33], rock: [0.40, 0.41, 0.42], sand: [0.58, 0.58, 0.57], canopy: [0x34453a, 0x3c4e40, 0x2e3c33], water: 0x37444a },
+  summer: { grassA: [0.25, 0.29, 0.17], grassB: [0.33, 0.34, 0.21], dirt: [0.31, 0.26, 0.20], rock: [0.36, 0.35, 0.33], sand: [0.42, 0.39, 0.31], canopy: [0x4a5c3a, 0x56603c, 0x3c4a32], water: 0x3e4f54 },
+  autumn: { grassA: [0.31, 0.28, 0.17], grassB: [0.37, 0.31, 0.19], dirt: [0.27, 0.21, 0.16], rock: [0.34, 0.33, 0.31], sand: [0.38, 0.34, 0.27], canopy: [0x7a5a38, 0x8a683c, 0x5e5a38], water: 0x3a484b },
+  winter: { grassA: [0.70, 0.71, 0.72], grassB: [0.62, 0.63, 0.64], dirt: [0.38, 0.36, 0.33], rock: [0.40, 0.41, 0.42], sand: [0.58, 0.58, 0.57], canopy: [0x34453a, 0x3c4e40, 0x2e3c33], water: 0x4a5a60 },
 };
 
-export function createTerrain(size, groundType, seed, extraVillages = 0) {
+export function createTerrain(size, groundType, seed, extraVillages = 0, nBases = 3) {
   const THREE = G.THREE;
   const N = makeNoise(seed);
-  const res = Math.round(size / 2);           // 2 unités par cellule
+  const res = Math.round(size / (size > 1000 ? 2.5 : 2));   // 2 unités par cellule (2,5 sur la très grande carte)
   const step = size / res;
   const vpr = res + 1;
   const half = size / 2;
@@ -24,11 +24,20 @@ export function createTerrain(size, groundType, seed, extraVillages = 0) {
   // Bases : 3 positions sur un cercle ; village au centre.
   const baseR = size * (size > 300 ? 0.37 : 0.34);
   const a0 = rand(0, Math.PI * 2);
-  const bases = [0, 1, 2].map(i => {
-    const a = a0 + (i * Math.PI * 2) / 3;
+  const bases = Array.from({ length: nBases }, (_, i) => {
+    const a = a0 + (i * Math.PI * 2) / nBases;
     return { x: Math.cos(a) * baseR, z: Math.sin(a) * baseR, a };
   });
   const village = { x: rand(-8, 8), z: rand(-8, 8), size: 1 };
+  // Rivière en anneau entre les bases et le centre, élargie en lacs entre les bases (cartes moyennes et grandes)
+  const river = size >= 400 ? { R: baseR - 46, ph: rand(0, 6.28) } : null;
+  const riverD = (x, z) => {
+    if (!river) return 1e9;
+    const th = Math.atan2(z, x), r = Math.hypot(x, z);
+    const R = river.R + Math.sin(3 * th + river.ph) * 6 + Math.sin(7 * th) * 2.5;
+    const w = 8 + 16 * Math.max(0, -Math.cos(nBases * (th - a0))) ** 3;
+    return { d: Math.abs(r - R), w };
+  };
   const rawHeight = (x, z) => {
     let h = N.fbm(x * 0.009 + 10, z * 0.009 - 4, 5) * 16;
     h += Math.abs(N.fbm(x * 0.02 + 3, z * 0.02 + 9, 3)) * 7 - 2 + 3.6;
@@ -43,6 +52,7 @@ export function createTerrain(size, groundType, seed, extraVillages = 0) {
       const x = rand(-half * 0.78, half * 0.78), z = rand(-half * 0.78, half * 0.78);
       if (bases.some(b => Math.hypot(b.x - x, b.z - z) < size * 0.16)) continue;
       if (villages.some(v => Math.hypot(v.x - x, v.z - z) < size * 0.2)) continue;
+      if (river && riverD(x, z).d < 48) continue;
       if (rawHeight(x, z) < waterLevel + 1.5 || rawHeight(x, z) > 9) continue;
       villages.push({ x, z, size: rand(0.5, 0.85) });
       break;
@@ -54,7 +64,7 @@ export function createTerrain(size, groundType, seed, extraVillages = 0) {
   ];
   // Routes : chaque base vers le village central, un anneau entre bases, chaque village vers son plus proche voisin
   const roads = bases.map(b => [b.x, b.z, village.x, village.z]);
-  for (let i = 0; i < 3; i++) { const p = bases[i], q = bases[(i + 1) % 3]; roads.push([p.x * 0.8, p.z * 0.8, q.x * 0.8, q.z * 0.8]); }
+  for (let i = 0; i < nBases; i++) { const p = bases[i], q = bases[(i + 1) % nBases]; roads.push([p.x * 0.8, p.z * 0.8, q.x * 0.8, q.z * 0.8]); }
   for (const v of villages.slice(1)) {
     const others = [...villages.filter(o => o !== v), ...bases].sort((a, b) => Math.hypot(a.x - v.x, a.z - v.z) - Math.hypot(b.x - v.x, b.z - v.z));
     for (const o of others.slice(0, 2)) roads.push([v.x, v.z, o.x, o.z]);
@@ -78,6 +88,10 @@ export function createTerrain(size, groundType, seed, extraVillages = 0) {
     }
     const rd = roadDist(x, z);
     if (rd < 8) { const t = rd / 8; h = h * t + Math.max(h, 0.5) * (1 - t) * 0.9 + h * (1 - t) * 0.1; }
+    if (river) {
+      const { d, w } = riverD(x, z);
+      if (d < w + 8) { const t = clamp((d - w * 0.55) / (w * 0.45 + 8), 0, 1), s = t * t * (3 - 2 * t); h = Math.min(h, (waterLevel - 3.4) * (1 - s) + h * s); }
+    }
     H[j * vpr + i] = h;
   }
 
@@ -140,7 +154,11 @@ export function createTerrain(size, groundType, seed, extraVillages = 0) {
       const a = H[j * vpr + i], b = H[j * vpr + i + 1], c = H[(j + 1) * vpr + i], d = H[(j + 1) * vpr + i + 1];
       return a * (1 - u) * (1 - v) + b * u * (1 - v) + c * (1 - u) * v + d * u * v;
     },
-    groundY(x, z) { return Math.max(this.height(x, z), waterLevel - 0.3); },
+    groundY(x, z) {
+      const h = Math.max(this.height(x, z), waterLevel - 0.3);
+      if (!this.deck) return h;
+      const k = this.cellIdx(x, z); return this.deck[k] ? Math.max(h, this.deck[k]) : h;
+    },
     inside(x, z, m = 4) { return Math.abs(x) < half - m && Math.abs(z) < half - m; },
     crater(x, z, r, depth) {
       const i0 = Math.max(0, Math.floor((x - r * 1.4 + half) / step)), i1 = Math.min(res, Math.ceil((x + r * 1.4 + half) / step));
@@ -182,6 +200,27 @@ export function createTerrain(size, groundType, seed, extraVillages = 0) {
     const sl = Math.max(Math.abs(T.height(cx + 1, cz) - T.height(cx - 1, cz)), Math.abs(T.height(cx, cz + 1) - T.height(cx, cz - 1))) / 2;
     if (h < waterLevel + 0.15 || sl > 0.85 || !T.inside(cx, cz, 3)) blocked[j * res + i] = 1;
   }
+  // Ponts : là où une route franchit l'eau. Eau profonde : navigable pour la marine.
+  const deck = new Float32Array(res * res), nav = new Uint8Array(res * res);
+  const deckH = waterLevel + 2.4;
+  for (let j = 0; j < res; j++) for (let i = 0; i < res; i++) {
+    const cx = -half + (i + 0.5) * step, cz = -half + (j + 0.5) * step, k = j * res + i;
+    const h = T.height(cx, cz);
+    if (h < waterLevel - 0.7 && T.inside(cx, cz, 4)) nav[k] = 1;
+    if (river && h < waterLevel + 0.15 && roadDist(cx, cz) < 3.6 && riverD(cx, cz).d < riverD(cx, cz).w + 9) { deck[k] = deckH; blocked[k] = 0; }
+  }
+  T.deck = deck; T.nav = nav;
+  T.cellIdx = (x, z) => clamp(Math.floor((z + half) / step), 0, res - 1) * res + clamp(Math.floor((x + half) / step), 0, res - 1);
+  T.navigable = (i, j) => i >= 0 && j >= 0 && i < res && j < res && nav[j * res + i] === 1;
+  T.isNavXZ = (x, z) => nav[T.cellIdx(x, z)] === 1;
+  T.nearestNav = (x, z, maxR = 30) => {
+    for (let r = 0; r <= maxR; r += 2) for (let a = 0; a < 6.28; a += r ? 2 / r : 7) {
+      const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+      if (T.inside(px, pz, 4) && T.isNavXZ(px, pz)) return [px, pz];
+    }
+    return null;
+  };
+  if (river) buildBridges(T, roads, deckH);
   T.grid = { res, step, blocked, occ };
   T.cellOf = (x, z) => [clamp(Math.floor((x + half) / step), 0, res - 1), clamp(Math.floor((z + half) / step), 0, res - 1)];
   T.cellCenter = (i, j) => [-half + (i + 0.5) * step, -half + (j + 0.5) * step];
@@ -226,13 +265,39 @@ export function createTerrain(size, groundType, seed, extraVillages = 0) {
   return T;
 }
 
+// Tabliers de ponts en béton sur piles, le long des routes qui franchissent l'eau.
+function buildBridges(T, roads, deckH) {
+  const THREE = G.THREE;
+  const mDeck = patchMaterial(new THREE.MeshLambertMaterial({ color: 0x5f5d58 }));
+  const mRail = patchMaterial(new THREE.MeshLambertMaterial({ color: 0x3e3d3a }));
+  T.bridges = [];
+  for (const [ax, az, bx, bz] of roads) {
+    const L = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / L, dz = (bz - az) / L;
+    let run = null;
+    for (let t = 0; t <= L; t += 1) {
+      const x = ax + dx * t, z = az + dz * t, wet = T.height(x, z) < T.waterLevel + 0.15;
+      if (wet && !run) run = t;
+      if ((!wet || t + 1 > L) && run !== null) {
+        const t0 = run - 3, t1 = t + 2, len = t1 - t0, mx = ax + dx * (t0 + len / 2), mz = az + dz * (t0 + len / 2);
+        if (T.bridges.some(b => Math.hypot(b.position.x - mx, b.position.z - mz) < 12)) { run = null; continue; }
+        const g = new THREE.Group(); g.position.set(mx, 0, mz); g.rotation.y = Math.atan2(dx, dz);
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(7, 0.7, len), mDeck); deck.position.y = deckH - 0.35; deck.castShadow = deck.receiveShadow = true; g.add(deck);
+        for (const sd of [-1, 1]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.8, len), mRail); r.position.set(sd * 3.4, deckH + 0.35, 0); r.castShadow = true; g.add(r); }
+        for (let p = -len / 2 + 4; p < len / 2 - 3; p += 7) { const pier = new THREE.Mesh(new THREE.BoxGeometry(5, 5, 1.4), mRail); pier.position.set(0, deckH - 3, p); g.add(pier); }
+        G.scene.add(g); T.bridges.push(g);
+        run = null;
+      }
+    }
+  }
+}
+
 function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
 
 // Forêt instanciée ; les arbres tombent et brûlent sous les explosions.
 function createForest(T, N, pal, groundType) {
   const THREE = G.THREE;
   const list = [];
-  const count = Math.round(T.size * T.size / 55);
+  const count = Math.min(26000, Math.round(T.size * T.size / 55));
   for (let n = 0; n < count * 4 && list.length < count; n++) {
     const x = rand(-T.half + 6, T.half - 6), z = rand(-T.half + 6, T.half - 6);
     const dens = N.fbm(x * 0.015 + 50, z * 0.015 + 50, 3);

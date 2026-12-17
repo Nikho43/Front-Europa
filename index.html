@@ -67,10 +67,52 @@ label.tg input{width:20px;height:20px;accent-color:var(--acc)}
 #mini{position:fixed;left:12px;bottom:12px;width:200px;height:200px;border:3px solid #3e4240;border-radius:50%;background:#000;cursor:crosshair;box-shadow:0 2px 10px #0008}
 .rot{position:fixed;bottom:12px;width:40px;height:40px;min-height:40px;padding:0;border-radius:50%;font-size:20px;line-height:1}
 #rot-l{left:8px}#rot-r{left:178px}#rot-n{left:183px;bottom:178px;width:34px;height:34px;min-height:34px;font-size:15px}
-#log{position:fixed;left:226px;bottom:12px;max-width:44ch;font:600 16px 'Barlow Condensed';color:#f0e8cf;text-shadow:0 1px 2px #000;pointer-events:none}
+#log{position:fixed;left:226px;bottom:66px;max-width:44ch;font:600 16px 'Barlow Condensed';color:#f0e8cf;text-shadow:0 1px 2px #000;pointer-events:none}
 #log div{animation:fade 5s forwards}
 @keyframes fade{0%,70%{opacity:1}100%{opacity:0}}
 #tools{display:flex;gap:6px;flex-wrap:wrap}
+.techb{width:100%;min-height:36px;font-size:15px;background:#3a3424;border-color:#6b5a32}
+.tabs{display:flex;gap:3px;flex-wrap:wrap}
+.tabs button{flex:1 1 auto;min-height:30px;padding:2px 5px;font-size:13px;background:#22272b}
+.tabs button.on{background:#3d4636;border-color:var(--acc);color:#fff}
+.it[hidden]{display:none}
+.it .lb{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;max-width:100%;overflow:hidden;font-size:14px;line-height:1.05}
+#top .pow{color:#9fc4e0}#top .pow.low{color:#ff7a5a}
+#top .cp{color:#d9b866}
+.acts{display:flex;gap:6px;margin-top:6px}.acts button{flex:1;min-height:34px;font-size:14px}
+#powers{position:fixed;left:226px;bottom:12px;display:flex;gap:6px;flex-wrap:wrap;max-width:calc(100vw - 480px)}
+#powers .pw{position:relative;min-height:44px;width:118px;padding:4px 6px 8px;font-size:13px;line-height:1.1;overflow:hidden;opacity:.7}
+#powers .pw.ready{opacity:1;border-color:#8a7a48}
+#powers .pw.sup.ready{border-color:#c4503c;background:#3a2622}
+#powers .pw.arm{background:#5a3a22}
+#powers .cdw{position:absolute;left:0;right:0;bottom:0;height:4px;background:#111}
+#powers .cdw i{display:block;height:100%;background:var(--acc)}
+#tech{position:fixed;inset:0 228px 0 0;display:grid;place-items:center;background:#000a;z-index:5}
+#tech[hidden]{display:none}
+#tech .tcard{background:#151816f2;border:1px solid var(--line);border-radius:8px;padding:12px;width:min(860px,96%);max-height:96vh;overflow:auto}
+#tech .thead{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+#tech h2{margin:0;font-size:24px}#tech .thead .sm{flex:1;color:var(--dim);font-size:13px}
+#wheel{width:min(100%,calc(96vh - 90px));aspect-ratio:1;margin:0 auto}
+#wheel svg{width:100%;height:100%;display:block}
+#wheel .hubc{fill:#2b2a22;stroke:#5a5030}
+#wheel .hubn{font:700 46px 'Barlow Condensed';fill:#f1d27a;text-anchor:middle}
+#wheel .hubs{font:400 14px Barlow;fill:#8f918a;text-anchor:middle}
+#wheel .brl{font:600 19px 'Barlow Condensed';fill:#c9b98a;text-anchor:middle;text-transform:uppercase;letter-spacing:.5px}
+#wheel .tn{cursor:pointer;outline:none}
+#wheel .tn path{fill:#20252a;stroke:#3a4148;stroke-width:1.5;transition:fill .15s}
+#wheel .tn text{font:600 13px 'Barlow Condensed';fill:#dcd8cc;text-anchor:middle;pointer-events:none}
+#wheel .tn text.c{font:400 10.5px Barlow;fill:#8f918a}
+#wheel .tn.owned path{fill:#3d4a34;stroke:#a98a48;stroke-width:2.5}
+#wheel .tn.buy path{fill:#2c3b48;stroke:#8ab0c8}
+#wheel .tn.buy:hover path,#wheel .tn.buy:focus-visible path{fill:#3a5064}
+#wheel .tn.poor path{fill:#23272b}
+#wheel .tn.locked{opacity:.38}
+#wheel .tn:focus-visible path{stroke:#fff}
+.slot{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+.slot .sl-n{font:600 15px 'Barlow Condensed';border-left:5px solid;padding-left:6px;width:48px;flex:none}
+.slot select{flex:1;min-height:38px;background:#2a3036;color:var(--ink);border:1px solid #444d54;border-radius:4px;font:15px Barlow;padding:0 6px}
+.slot button{width:38px;flex:none;padding:0}
+.slot-foot{display:flex;gap:10px;align-items:center}.slot-foot .sm{color:var(--dim);font-size:13px}
 #tools button{flex:1;min-height:36px;font-size:14px;padding:4px 6px}
 #end{position:fixed;inset:0;display:none;place-items:center;background:#000a}
 #end .card{background:var(--panel);border:1px solid var(--line);padding:28px 34px;border-radius:6px;text-align:center;width:min(420px,92vw)}
@@ -108,11 +150,15 @@ label.tg input{width:20px;height:20px;accent-color:var(--acc)}
         <div><b>Flèches, ZQSD, WASD, bords</b> caméra</div>
         <div><b>Molette</b> zoom, <b>clic molette</b> ou <b>, .</b> pivoter</div>
         <div><b>Ctrl + 1-9</b> groupes, <b>X</b> stop, <b>H</b> base</div>
+        <div><b>T</b> roue technologique, <b>U</b> décharger</div>
       </div>
     </div>
     <div class="opts">
       <h3>Faction</h3>
       <div class="fac" id="o-faction"></div>
+      <h3>Adversaires et alliés</h3>
+      <div id="o-slots"></div>
+      <div class="slot-foot"><button id="add-slot">+ Ajouter une IA</button><span id="slot-sum" class="sm"></span></div>
       <h3>Taille de la carte</h3>
       <div class="row" id="o-size"></div>
       <h3>Météo et saison</h3>
@@ -131,17 +177,15 @@ label.tg input{width:20px;height:20px;accent-color:var(--acc)}
 <div id="vignette"></div>
 <canvas id="overlay"></canvas>
 <div id="hud">
-  <div id="top"><span class="fac"><i></i><b id="t-fac">OTAN</b></span><span class="money" id="t-money">$0</span><span id="t-inc">+0/s</span><span class="others" id="t-others"></span></div>
+  <div id="top"><span class="fac"><i></i><b id="t-fac">OTAN</b></span><span class="money" id="t-money">$0</span><span id="t-inc">+0/s</span><span id="t-pow" class="pow">Énergie</span><span id="t-cp" class="cp">PC 0</span><span class="others" id="t-others"></span></div>
   <div id="side">
     <div id="tools"><button id="b-help" title="Commandes">Aide</button><button id="b-sound">Son</button><button id="b-menu">Menu</button></div>
+    <button id="b-tech" class="techb" title="Roue technologique (touche T)">Roue technologique</button>
     <h2>Construction</h2>
-    <div class="grid" id="build"></div>
-    <h2>Infanterie</h2>
-    <div class="grid" id="prod-inf"></div>
-    <h2>Blindés</h2>
-    <div class="grid" id="prod-veh"></div>
-    <h2>Aviation</h2>
-    <div class="grid" id="prod-air"></div>
+    <div class="tabs" id="build-tabs" role="tablist"></div>
+    <h2>Production</h2>
+    <div class="tabs" id="prod-tabs" role="tablist"></div>
+    <div class="grid" id="items"></div>
     <h2>Sélection</h2>
     <div id="info"></div>
   </div>
@@ -149,7 +193,14 @@ label.tg input{width:20px;height:20px;accent-color:var(--acc)}
   <button class="rot" id="rot-l" title="Pivoter la caméra (touche ,)" aria-label="Pivoter à gauche">⟲</button>
   <button class="rot" id="rot-r" title="Pivoter la caméra (touche .)" aria-label="Pivoter à droite">⟳</button>
   <button class="rot" id="rot-n" title="Remettre le nord en haut (touche N)" aria-label="Nord">N</button>
+  <div id="powers" hidden></div>
   <div id="log"></div>
+  <div id="tech" hidden>
+    <div class="tcard">
+      <div class="thead"><h2>Roue technologique</h2><span class="sm">Points de commandement : <b id="cp-n">0</b>. Le centre de recherche en produit. Chaque niveau débloque le suivant dans sa branche.</span><button id="tech-close" aria-label="Fermer">Fermer</button></div>
+      <div id="wheel"></div>
+    </div>
+  </div>
   <div id="help">
     <b>Clic gauche</b> : sélectionner (double-clic : même type à l'écran)<br>
     <b>Clic droit</b> : déplacer, attaquer, point de ralliement<br>
@@ -158,7 +209,10 @@ label.tg input{width:20px;height:20px;accent-color:var(--acc)}
     <b>Clic molette + glisser</b>, <b>,</b> / <b>.</b> ou <b>Page préc. / suiv.</b> : pivoter la caméra (la minicarte suit), <b>N</b> : nord en haut<br>
     <b>Ctrl+1-9</b> : créer un groupe, <b>1-9</b> : le rappeler<br>
     <b>X</b> : stop, <b>H</b> : centrer sur la base, <b>Échap</b> : annuler<br>
-    Construis près de tes bâtiments. Les derricks se posent sur les taches de pétrole noires.
+    <b>T</b> : roue technologique, <b>U</b> : décharger un transport<br>
+    <b>Clic droit sur un transport allié</b> avec de l'infanterie : embarquer<br>
+    <b>Sapeur</b> : clic droit sur un bâtiment allié abîmé (réparer) ou ennemi (capturer). <b>Espion</b> : infiltrer. <b>Forces spéciales</b> : poser du C4.<br>
+    Construis près de tes bâtiments ou d'un camion du génie. Les derricks se posent sur le pétrole, le chantier naval au bord de l'eau. Surveille l'énergie : une base sous-alimentée tourne au ralenti.
   </div>
 </div>
 <div id="end"><div class="card"><h2 id="end-t">Victoire</h2><p id="end-p"></p><button id="end-b">Nouvelle partie</button></div></div>

@@ -46,6 +46,12 @@ export function sfx(name, x, z, vol = 1) {
   const v = vol * att;
   switch (name) {
     case 'rifle': noise(0.12, 2200, 'bandpass', 0.5 * v, 0.8, 0.09); break;
+    case 'cannonSmall': noise(0.25, 900, 'lowpass', 0.7 * v, 1, 0.2); break;
+    case 'sniper': noise(0.35, 1500, 'bandpass', 0.9 * v, 0.6, 0.3); break;
+    case 'splash': noise(0.9, 600, 'lowpass', 0.6 * v, 0.5, 0.8); break;
+    case 'nuke': noise(6, 120, 'lowpass', 2.5 * vol, 0.5, 5.5); tone(50, 18, 3, 1.2 * vol); break;
+    case 'laser': tone(1400, 300, 1.5, 0.25 * vol, 'sawtooth'); noise(1.5, 3000, 'highpass', 0.3 * vol, 0.5, 1.4); break;
+    case 'alarm': tone(880, 660, 0.35, 0.25 * vol, 'square'); setTimeout(() => tone(880, 660, 0.35, 0.25 * vol, 'square'), 450); break;
     case 'cannon': noise(0.6, 500, 'lowpass', 1.1 * v, 1, 0.5); tone(120, 40, 0.3, 0.5 * v); break;
     case 'rocket': noise(0.7, 1400, 'bandpass', 0.4 * v, 0.6, 0.6); break;
     case 'artillery': noise(1, 300, 'lowpass', 1.3 * v, 1, 0.9); tone(90, 30, 0.5, 0.6 * v); break;

@@ -1,14 +1,15 @@
 // Point d'entrée : menu, création de la partie, boucle de jeu.
 import * as THREE from 'three';
-import { G, rand } from './state.js';
-import { FACTIONS, MAP_SIZES, VILLAGES, WEATHERS, DIFFICULTY, BUILDINGS, START_MONEY } from './config.js';
+import { G, rand, hostile, allied } from './state.js';
+import { FACTIONS, MAP_SIZES, VILLAGES, WEATHERS, DIFFICULTY, BUILDINGS, START_MONEY, PLAYER_COLORS } from './config.js';
 import { initFow, updateFow } from './fow.js';
 import { scatterDecor } from './decor.js';
 import { processPaths } from './pathfinding.js';
 import { createTerrain } from './terrain.js';
 import { initEffects, updateEffects, initTracks, updateTracks } from './effects.js';
 import { initWeather, updateWeather } from './weather.js';
-import { Unit, Building } from './entities.js';
+import { Unit, Building, auras, assignRescuers, distTo } from './entities.js';
+import { updatePowers, aiPowers } from './powers.js';
 import { updateProjectiles } from './combat.js';
 import { initAI, updateAI } from './ai.js';
 import { initUI, updateUI, updateCamera, centerOn, log } from './ui.js';
@@ -19,8 +20,8 @@ const $ = id => document.getElementById(id);
 
 // ---------- Menu ----------
 const choices = {
-  faction: Object.values(FACTIONS).map(f => [f.id, f.name, f.css, { nato: 'Blindés robustes, missiles longue portée', russia: 'Chars puissants et moins chers, artillerie lourde', china: 'Infanterie nombreuse et bon marché, chars rapides' }[f.id]]),
-  size: [['small', 'Petite'], ['medium', 'Moyenne'], ['large', 'Grande']],
+  faction: Object.values(FACTIONS).map(f => [f.id, f.name, f.css, f.bonus]),
+  size: [['small', 'Petite'], ['medium', 'Moyenne'], ['large', 'Grande (1,6 km)']],
   weather: Object.entries(WEATHERS).map(([k, w]) => [k, w.name]),
   difficulty: [['easy', 'Facile'], ['normal', 'Normale'], ['hard', 'Difficile']],
 };
@@ -33,6 +34,33 @@ for (const [key, list] of Object.entries(choices)) {
   box.onclick = e => { const b = e.target.closest('button'); if (b) { G.opts[key] = b.dataset.v; sync(); } };
   sync();
 }
+// Emplacements des IA : faction et équipe (même équipe que toi = allié)
+G.slots = [{ faction: 'russia', team: 2 }, { faction: 'china', team: 3 }];
+function renderSlots() {
+  const box = $('o-slots');
+  box.innerHTML = '';
+  G.slots.forEach((sl, i) => {
+    const row = document.createElement('div'); row.className = 'slot';
+    const fac = document.createElement('select'); fac.setAttribute('aria-label', `Faction de l'IA ${i + 1}`);
+    fac.innerHTML = Object.values(FACTIONS).map(f => `<option value="${f.id}"${f.id === sl.faction ? ' selected' : ''}>${f.name}</option>`).join('');
+    fac.onchange = () => { sl.faction = fac.value; renderSlots(); };
+    const team = document.createElement('select'); team.setAttribute('aria-label', `Équipe de l'IA ${i + 1}`);
+    team.innerHTML = [1, 2, 3, 4, 5, 6].map(t => `<option value="${t}"${t === sl.team ? ' selected' : ''}>${t === 1 ? 'Alliée (équipe 1)' : 'Ennemie, équipe ' + t}</option>`).join('');
+    team.onchange = () => { sl.team = +team.value; renderSlots(); };
+    const lab = document.createElement('span'); lab.className = 'sl-n'; lab.textContent = `IA ${i + 1}`;
+    lab.style.borderColor = FACTIONS[sl.faction].css;
+    const del = document.createElement('button'); del.textContent = '×'; del.title = 'Retirer'; del.setAttribute('aria-label', `Retirer l'IA ${i + 1}`);
+    del.disabled = G.slots.length <= 1; del.onclick = () => { G.slots.splice(i, 1); renderSlots(); };
+    row.append(lab, fac, team, del); box.appendChild(row);
+  });
+  $('add-slot').disabled = G.slots.length >= 5;
+  const enemies = G.slots.filter(s => s.team !== 1).length;
+  $('slot-sum').textContent = enemies ? `${G.slots.length - enemies} allié(s), ${enemies} ennemi(s) dans ${new Set(G.slots.filter(s => s.team !== 1).map(s => s.team)).size} camp(s)` : 'Il faut au moins une IA ennemie';
+  $('start').disabled = !enemies;
+}
+$('add-slot').onclick = () => { if (G.slots.length < 5) { G.slots.push({ faction: ['nato', 'russia', 'china'][G.slots.length % 3], team: G.slots.length + 2 }); renderSlots(); } };
+renderSlots();
+
 $('start').onclick = () => {
   G.opts.gore = $('o-gore').checked;
   G.opts.fow = $('o-fow').checked;
@@ -55,7 +83,7 @@ function startGame() {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(W.sky);
   scene.fog = new THREE.FogExp2(W.fog, W.fogDensity);
-  const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.5, 1600);
+  const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.5, 2400);
   Object.assign(G, { renderer, scene, camera });
 
   scene.add(new THREE.HemisphereLight(0xb4b9bd, 0x3a352d, W.amb));
@@ -69,17 +97,23 @@ function startGame() {
   G.sun = sun;
 
   const size = MAP_SIZES[G.opts.size];
+  const roster = [{ faction: G.opts.faction, team: 1, ai: false }, ...G.slots.map(s => ({ ...s, ai: true }))];
   initFow(size);
-  const T = createTerrain(size, W.ground, Math.floor(rand(1, 1e9)), VILLAGES[G.opts.size]);
+  const T = createTerrain(size, W.ground, Math.floor(rand(1, 1e9)), VILLAGES[G.opts.size], roster.length);
   initEffects();
   initTracks();
   initWeather(W.precip);
 
-  // Joueurs : moi + les deux autres factions
-  const others = Object.keys(FACTIONS).filter(f => f !== G.opts.faction);
-  const facs = [G.opts.faction, ...others];
-  G.players = facs.map((f, i) => ({ faction: f, money: START_MONEY, income: 0, isAI: i > 0, alive: true,
-    incomeMul: i > 0 ? DIFFICULTY[G.opts.difficulty] : 1, prodMul: i > 0 ? Math.sqrt(DIFFICULTY[G.opts.difficulty]) : 1 }));
+  // Joueurs : moi + les IA choisies au menu. Couleur de faction, ou une autre si elle est déjà prise.
+  const used = new Set();
+  G.players = roster.map((r, i) => {
+    const Fd = FACTIONS[r.faction];
+    let col = PLAYER_COLORS.find(c => c[0] === Fd.css && !used.has(c[0])) || PLAYER_COLORS.find(c => !used.has(c[0]));
+    used.add(col[0]);
+    return { faction: r.faction, team: r.team, color: col[1], css: col[0], F: { ...Fd, color: col[1], css: col[0] },
+      money: START_MONEY, income: 0, isAI: r.ai, alive: true, tech: new Set(), cd: {}, cp: 0, powGen: 0, powUse: 0, lowPower: false,
+      incomeMul: r.ai && r.team !== 1 ? DIFFICULTY[G.opts.difficulty] : 1, prodMul: r.ai && r.team !== 1 ? Math.sqrt(DIFFICULTY[G.opts.difficulty]) : 1 };
+  });
   G.me = 0;
   G.players.forEach((P, i) => {
     const b = T.bases[i];
@@ -104,7 +138,8 @@ function startGame() {
   G.camAngle = Math.atan2(myBase.x - T.village.x, myBase.z - T.village.z);   // regarder vers le centre
   $('t-fac').textContent = FACTIONS[G.opts.faction].name;
   document.documentElement.style.setProperty('--team', FACTIONS[G.opts.faction].css);
-  $('t-others').textContent = 'contre ' + others.map(f => FACTIONS[f].name).join(' et ');
+  const foes = G.players.filter(P => P.team !== 1), friends = G.players.filter((P, i) => i > 0 && P.team === 1);
+  $('t-others').textContent = 'contre ' + foes.map(P => FACTIONS[P.faction].name).join(', ') + (friends.length ? ' · alliés : ' + friends.map(P => FACTIONS[P.faction].name).join(', ') : '');
   initUI();
   log('Déployé. Construis une caserne et des derricks sur le pétrole.');
   last = performance.now();
@@ -175,17 +210,28 @@ function loop(now) {
   G.renderer.render(G.scene, G.camera);
 }
 
+let auraT = 0, rescueT = 0, aiPowT = 0;
 function step(dt) {
   G.time += dt;
   processPaths(5);
-  // économie
+  // économie et énergie
   G.players.forEach((P, i) => {
-    let inc = 0;
-    for (const b of G.buildings) if (b.owner === i && !b.dead && b.progress >= 1 && b.stats.income) inc += b.stats.income;
+    let inc = 0, gen = 0, use = 0;
+    for (const b of G.buildings) if (b.owner === i && !b.dead && b.progress >= 1) {
+      if (b.stats.income) inc += b.stats.income;
+      const pw = b.stats.power || 0; if (pw > 0) gen += pw; else use -= pw;
+    }
+    P.powGen = gen; P.powUse = use;
+    P.lowPower = use > gen || P.blackoutT > G.time;
     P.income = inc * P.incomeMul;
     P.money += P.income * dt;
     if (P.isAI && P.alive) updateAI(P, dt);
   });
+  aiPowT -= dt;
+  if (aiPowT <= 0) { aiPowT = 3; G.players.forEach((P, i) => { if (P.isAI && P.alive) aiPowers(i); }); }
+  auraT -= dt; if (auraT <= 0) { auraT = 0.5; auras(0.5); }
+  rescueT -= dt; if (rescueT <= 0) { rescueT = 1; assignRescuers(); }
+  updatePowers(dt);
   for (const u of G.units) if (!u.dead) u.update(dt);
   separate();
   for (const b of G.buildings) if (!b.dead) b.update(dt);
@@ -209,7 +255,7 @@ function separate() {
     const a = U[i];
     for (let j = i + 1; j < U.length; j++) {
       const b = U[j];
-      if (a.air !== b.air) continue;
+      if (a.layer !== b.layer || a.plane || a.downed || b.downed) continue;
       const dx = b.x - a.x, dz = b.z - a.z, r = (a.stats.radius + b.stats.radius) * 0.9;
       if (dx > r || dx < -r || dz > r || dz < -r) continue;
       const d = Math.hypot(dx, dz) || 0.01;
@@ -217,31 +263,33 @@ function separate() {
       const push = (r - d) * 0.5, nx = dx / d * push, nz = dz / d * push;
       const wa = a.vehicle && !b.vehicle ? 0.15 : b.vehicle && !a.vehicle ? 0.85 : 0.5;
       const ax = a.x - nx * 2 * wa, az = a.z - nz * 2 * wa, bx = b.x + nx * 2 * (1 - wa), bz = b.z + nz * 2 * (1 - wa);
-      if (a.air || T.walkable(...T.cellOf(ax, az))) { a.x = ax; a.z = az; }
-      if (b.air || T.walkable(...T.cellOf(bx, bz))) { b.x = bx; b.z = bz; }
+      const ok = a.naval ? (x, z) => T.isNavXZ(x, z) : (x, z) => T.walkable(...T.cellOf(x, z));
+      if (a.air || ok(ax, az)) { a.x = ax; a.z = az; }
+      if (b.air || ok(bx, bz)) { b.x = bx; b.z = bz; }
     }
   }
 }
 
 function checkEnd() {
   G.players.forEach((P, i) => {
-    if (P.alive && !G.buildings.some(b => b.owner === i)) {
+    if (P.alive && !G.buildings.some(b => b.owner === i && !b.stats.obstacle && !b.stats.mines)) {
       P.alive = false;
-      if (i !== G.me) log(`${FACTIONS[P.faction].name} est éliminée !`);
+      if (i !== G.me) log(`${FACTIONS[P.faction].name} (${allied(i, G.me) ? 'alliée' : 'ennemie'}) est éliminée !`);
       for (const u of G.units) if (u.owner === i) u.takeDamage(9999, null, 'shell', u.x, u.z);
     }
   });
   const me = G.players[G.me];
   if (!me.alive) end(false);
-  else if (G.players.every((P, i) => i === G.me || !P.alive)) end(true);
+  else if (G.players.every((P, i) => !P.alive || allied(i, G.me))) end(true);
 }
 function end(win) {
   G.over = true;
   $('end').style.display = 'grid';
   $('end-t').textContent = win ? 'Victoire' : 'Défaite';
-  $('end-p').textContent = win ? 'Les deux autres puissances sont écrasées. L\'Europe est à toi.' : 'Ta base est tombée. Les ruines fument encore.';
+  $('end-p').textContent = win ? 'Toutes les puissances ennemies sont écrasées. L\'Europe est à toi.' : 'Ta base est tombée. Les ruines fument encore.';
 }
 
 // accès console pour le débogage
 window.G = G;
-window.RTS = { Unit, Building, centerOn, step };
+window.RTS = { Unit, Building, centerOn, step, distTo };
+import('./powers.js').then(m => Object.assign(window.RTS, m));
