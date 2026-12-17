@@ -11,11 +11,11 @@ export function updateMixers(dt) { for (const m of mixers) m.update(dt); }
 export async function loadModels(onProgress = () => {}) {
   if (tried || G.opts.gfx === 'low') return;
   tried = true;
-  let list;
+  let list, packed = false;
   try {
     const r = await fetch('models/manifest.json', { cache: 'no-cache' });
     if (!r.ok) return;
-    const j = await r.json(); list = Array.isArray(j) ? j : j.models || [];
+    const j = await r.json(); list = Array.isArray(j) ? j : j.models || []; packed = !!j.packed;
   } catch { return; }
   if (!list.length) return;
   const THREE = G.THREE;
@@ -27,7 +27,10 @@ export async function loadModels(onProgress = () => {}) {
   await Promise.allSettled(list.map(async (e) => {
     try {
       const file = e.file.startsWith('models/') ? e.file : 'models/' + e.file;
-      const g = await (cache[file] ||= loader.loadAsync(file));
+      // sur claude.ai, les .glb voyagent emballés en JSON (base64)
+      const g = await (cache[file] ||= packed
+        ? fetch(file + '.json').then(r => r.json()).then(j => loader.parseAsync(Uint8Array.from(atob(j.b64), c => c.charCodeAt(0)).buffer, ''))
+        : loader.loadAsync(file));
       const scene = g.scene;
       scene.traverse(o => {
         if (/^(UCX|SOCKET|COL)_/i.test(o.name)) { o.visible = false; return; }
