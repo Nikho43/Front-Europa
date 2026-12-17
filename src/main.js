@@ -1,5 +1,7 @@
 // Point d'entrée : menu, création de la partie, boucle de jeu.
 import * as THREE from 'three';
+import { restore, pendingLoad, seeded } from './save.js';
+import { initPauseMenu, initMenuLoad, togglePause, autosave, loadSettings } from './menu.js';
 import { loadModels, updateMixers } from './gltf.js';
 import { initPost, renderPost } from './post.js';
 import { G, rand, hostile, allied } from './state.js';
@@ -15,7 +17,7 @@ import { updatePowers, aiPowers } from './powers.js';
 import { updateProjectiles } from './combat.js';
 import { initAI, updateAI } from './ai.js';
 import { initUI, updateUI, updateCamera, centerOn, log } from './ui.js';
-import { initAudio } from './audio.js';
+import { initAudio, setVolume } from './audio.js';
 
 G.THREE = THREE;
 const $ = id => document.getElementById(id);
@@ -26,7 +28,6 @@ const choices = {
   size: [['small', 'Petite'], ['medium', 'Moyenne'], ['large', 'Grande (1,6 km)']],
   weather: Object.entries(WEATHERS).map(([k, w]) => [k, w.name]),
   difficulty: [['easy', 'Facile'], ['normal', 'Normale'], ['hard', 'Difficile']],
-  gfx: [['low', 'Rapide'], ['std', 'Standard'], ['high', 'Élevés (ombrage, anticrénelage)']],
 };
 for (const [key, list] of Object.entries(choices)) {
   const box = $('o-' + key);
@@ -64,10 +65,10 @@ function renderSlots() {
 $('add-slot').onclick = () => { if (G.slots.length < 5) { G.slots.push({ faction: ['nato', 'russia', 'china'][G.slots.length % 3], team: G.slots.length + 2 }); renderSlots(); } };
 renderSlots();
 
-$('start').onclick = () => {
-  G.opts.gore = $('o-gore').checked;
-  G.opts.fow = $('o-fow').checked;
-  initAudio();
+loadSettings();
+$('start').onclick = () => { G.opts.fow = $('o-fow').checked; launch(null); };
+function launch(save) {
+  initAudio(); setVolume(G.opts.vol);
   const L = $('loading'), bar = $('load-bar');
   const TIPS = ['Les obus de char sont faits pour le blindé : contre l\'infanterie, envoie mitrailleuses et IFV.',
     'Hélicos et blindés consomment du carburant : garde un camion de ravitaillement près du front.',
@@ -82,16 +83,19 @@ $('start').onclick = () => {
     await loadModels(f => (bar.style.width = (12 + f * 23) + '%'));
     bar.style.width = '35%';
     await new Promise(r => setTimeout(r, 30));
-    startGame();
+    startGame(save);
     bar.style.width = '100%';
     $('hud').style.display = 'block';
     setTimeout(() => { L.style.transition = 'opacity .6s'; L.style.opacity = '0'; setTimeout(() => (L.style.display = 'none'), 650); }, 450);
   }, 60)));
-};
+}
+initMenuLoad();
+const pending = pendingLoad();
+if (pending) { Object.assign(G.opts, pending.opts); loadSettings(); G.slots = pending.slots; launch(pending); }
 $('end-b').onclick = () => location.reload();
 
 // ---------- Partie ----------
-function startGame() {
+function startGame(save) {
   const W = WEATHERS[G.opts.weather];
   const renderer = new THREE.WebGLRenderer({ canvas: $('game'), antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
@@ -119,7 +123,10 @@ function startGame() {
   const size = MAP_SIZES[G.opts.size];
   const roster = [{ faction: G.opts.faction, team: 1, ai: false }, ...G.slots.map(s => ({ ...s, ai: true }))];
   initFow(size);
-  const T = createTerrain(size, W.ground, Math.floor(rand(1, 1e9)), VILLAGES[G.opts.size], roster.length);
+  // carte reproductible : tout le hasard de la génération vient de la graine
+  const seed = G.seed = save ? save.seed : Math.floor(rand(1, 1e9)), realRandom = Math.random;
+  Math.random = seeded(seed);
+  const T = createTerrain(size, W.ground, seed, VILLAGES[G.opts.size], roster.length);
   initEffects();
   initTracks();
   initWeather(W.precip);
@@ -136,8 +143,9 @@ function startGame() {
   });
   G.me = 0;
   G.players.forEach((P, i) => {
+    if (P.isAI) initAI(P);
     const b = T.bases[i];
-    new Building(i, 'hq', b.x, b.z, true);
+    new Building(i, 'hq', b.x, b.z, true);   // aussi au chargement : la génération des villages doit se dérouler à l'identique
     const toC = Math.atan2(T.village.z - b.z, T.village.x - b.x);
     const fx = b.x + Math.cos(toC) * 14, fz = b.z + Math.sin(toC) * 14;
     const start = [['inf', 4], ['rocket', 2], ['tank', 1]];
@@ -146,11 +154,16 @@ function startGame() {
       const u = new Unit(i, kind, fx + ((k % 4) - 1.5) * 2.6, fz + Math.floor(k / 4) * 3 - 1.5);
       u.heading = Math.atan2(Math.cos(toC), Math.sin(toC));
     }
-    if (P.isAI) initAI(P);
   });
+  Math.random = seeded(seed + 7);
   T.villages.slice(1).forEach((v, i) => (v.industrial = i % 3 === 0));
   buildVillage(T);
   scatterDecor(T);
+  Math.random = realRandom;
+  if (save) {   // la base de départ est remplacée par celle de la sauvegarde
+    for (const b of G.buildings.splice(0)) { T.mark(b.x, b.z, b.w, b.d, -1); scene.remove(b.parts.group); }
+    for (const u of G.units.splice(0)) u.vanish();
+  }
 
   const myBase = T.bases[0];
   G.camTarget = { x: myBase.x + (T.village.x - myBase.x) * 0.12, z: myBase.z + (T.village.z - myBase.z) * 0.12 };
@@ -160,8 +173,9 @@ function startGame() {
   document.documentElement.style.setProperty('--team', FACTIONS[G.opts.faction].css);
   const foes = G.players.filter(P => P.team !== 1), friends = G.players.filter((P, i) => i > 0 && P.team === 1);
   $('t-others').textContent = 'contre ' + foes.map(P => FACTIONS[P.faction].name).join(', ') + (friends.length ? ' · alliés : ' + friends.map(P => FACTIONS[P.faction].name).join(', ') : '');
-  initUI();
-  log('Déployé. Construis une caserne et des derricks sur le pétrole.');
+  initUI(); initPauseMenu({ surrender: () => end(false) });
+  if (save) { restore(save, { Unit, Building }); log('Partie chargée.'); }
+  else log('Déployé. Construis une caserne et des derricks sur le pétrole.');
   last = performance.now();
   requestAnimationFrame(loop);
 }
@@ -218,7 +232,7 @@ let last = 0, checkT = 0;
 function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (!G.over) step(dt);
+  if (!G.over && !G.paused) { step(dt); autosave(dt); }
   updateCamera(dt);
   const so = G.sunOffset, sh = Math.max(80, G.camZoom * 1.5);
   G.sun.position.set(G.camTarget.x + so[0], so[1], G.camTarget.z + so[2]);
@@ -312,5 +326,6 @@ function end(win) {
 
 // accès console pour le débogage
 window.G = G;
-window.RTS = { Unit, Building, centerOn, step, distTo };
+window.RTS = { Unit, Building, centerOn, step, distTo, togglePause };
+import('./save.js').then(m => (window.RTS.save = m));
 import('./powers.js').then(m => Object.assign(window.RTS, m));

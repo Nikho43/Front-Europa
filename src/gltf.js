@@ -33,7 +33,7 @@ export async function loadModels(onProgress = () => {}) {
       });
       scene.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(scene), sz = box.getSize(new THREE.Vector3());
-      MODELS[e.faction + '/' + e.key] = { scene, clips: g.animations || [], entry: e, ext: Math.max(sz.x, sz.z), minY: box.min.y, size: sz };
+      MODELS[({ ru: 'russia', cn: 'china' }[e.faction] || e.faction) + '/' + e.key] = { scene, clips: g.animations || [], entry: e, ext: Math.max(sz.x, sz.z), minY: box.min.y, size: sz };
     } catch (err) { console.info('modèle ignoré', e.file, err.message); }
     onProgress(++done / list.length);
   }));

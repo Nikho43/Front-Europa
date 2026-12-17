@@ -7,6 +7,7 @@ import { hpFrac, canHit, relOf } from './entities.js';
 import { NODES, techState, buyTech, powersOf, usePower } from './powers.js';
 import { ui as uiSound, setVolume } from './audio.js';
 import { mat } from './models.js';
+import { togglePause, pauseOpen } from './menu.js';
 
 const $ = id => document.getElementById(id);
 let ov, octx, mini, mctx, miniBg;
@@ -72,8 +73,8 @@ export function initUI() {
   mini.addEventListener('pointerdown', miniClick);
   mini.addEventListener('pointermove', e => { if (e.buttons & 1) miniClick(e); });
   $('b-help').onclick = () => { const h = $('help'); h.style.display = h.style.display === 'block' ? 'none' : 'block'; };
-  $('b-sound').onclick = () => { soundOn = !soundOn; setVolume(soundOn ? 0.5 : 0); $('b-sound').textContent = soundOn ? 'Son' : 'Muet'; };
-  $('b-menu').onclick = () => location.reload();
+  $('b-sound').onclick = () => { soundOn = !soundOn; setVolume(soundOn ? G.opts.vol : 0); $('b-sound').textContent = soundOn ? 'Son' : 'Muet'; };
+  $('b-menu').onclick = () => togglePause(true);
   $('rot-l').onclick = () => rotBy(Math.PI / 4);
   $('rot-r').onclick = () => rotBy(-Math.PI / 4);
   $('rot-n').onclick = () => { rotTarget = Math.round(G.camAngle / (Math.PI * 2)) * Math.PI * 2; };
@@ -295,6 +296,9 @@ const ringMats = {};
 function ringMat(c) { return ringMats[c] ||= new G.THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.9, depthWrite: false }); }
 
 function onKey(e) {
+  if (e.code === 'Escape') { if (pauseOpen()) togglePause(false); else if (targeting) targeting = null; else if (!$('tech').hidden) toggleTech(false); else if (placing) cancelPlace(); else if (G.selection.size) clearSel(); else togglePause(true); return; }
+  if (e.code === 'F10' || e.code === 'KeyP') { e.preventDefault(); togglePause(); return; }
+  if (G.paused) return;
   if (G.over || !G.terrain) return;
   keys.add(e.code);
   const d = e.code.match(/^Digit([1-9])$/);
@@ -314,7 +318,7 @@ function onKey(e) {
   if (e.code === 'KeyT') toggleTech();
   if (e.code === 'KeyH') { const hq = G.buildings.find(b => b.owner === G.me && b.type === 'hq') || G.buildings.find(b => b.owner === G.me); if (hq) centerOn(hq.x, hq.z); }
   if (e.code === 'Space') { e.preventDefault(); const s = [...G.selection][0]; if (s) centerOn(s.x, s.z); }
-  if (e.code === 'Escape') { if (targeting) targeting = null; else if (!$('tech').hidden) toggleTech(false); else if (placing) cancelPlace(); else clearSel(); }
+
 }
 
 // ---------- Construction ----------

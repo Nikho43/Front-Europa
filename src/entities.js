@@ -731,7 +731,7 @@ export class Building {
     if (!st.mines) T.mark(x, z, this.w, this.d, 1);
     if (!st.mines && owner >= 0 && !built) this.evict();
     if (type === 'derrick') { const o = G.oil.find(o => Math.hypot(o.x - x, o.z - z) < 4); if (o) { o.taken = this; this.oil = o; } }
-    if (owner >= 0) G.buildings.push(this); else G.props.push(this);
+    if (owner >= 0) G.buildings.push(this); else { this.pid = G.propSeq = (G.propSeq || 0) + 1; G.props.push(this); }
   }
   // les unités au sol présentes sur l'emprise s'écartent avant le chantier
   evict() {
@@ -937,9 +937,9 @@ export class Building {
       if (st.mines) G.scene.remove(this.parts.group);
       return;
     }
-    sfx('collapse', this.x, this.z, 1);
-    explosion(this.x, this.y + 2, this.z, 1.8);
-    for (let k = 0; k < 3; k++) G.timers.push({ t: G.time + 0.15 + k * 0.22, f: () => explosion(this.x + rand(-this.w / 3, this.w / 3), this.y + rand(1, 4), this.z + rand(-this.d / 3, this.d / 3), 1) });
+    if (!G.loading) sfx('collapse', this.x, this.z, 1);
+    if (!G.loading) explosion(this.x, this.y + 2, this.z, 1.8);
+    for (let k = 0; k < 3 && !G.loading; k++) G.timers.push({ t: G.time + 0.15 + k * 0.22, f: () => explosion(this.x + rand(-this.w / 3, this.w / 3), this.y + rand(1, 4), this.z + rand(-this.d / 3, this.d / 3), 1) });
     this.breakChunks(this.chunksLeft.length, ix, iz, 7);
     const g = this.parts.group;
     const core = this.parts.core;
@@ -952,8 +952,7 @@ export class Building {
       r.castShadow = true; g.add(r);
     }
     if (this.emitters) for (const e of this.emitters) e.dead = true;
-    addEmitter(this.x, this.y + 1, this.z, 25, 'fire', 1.6);
-    addEmitter(this.x + 2, this.y + 2, this.z - 1, 40, 'smoke', 2);
+    if (!G.loading) { addEmitter(this.x, this.y + 1, this.z, 25, 'fire', 1.6); addEmitter(this.x + 2, this.y + 2, this.z - 1, 40, 'smoke', 2); }
     if (st.super === 'nuke' && this.charge > 0.5) { explosion(this.x, this.y + 2, this.z, 3); splashDamage(this.x, this.z, 14, 400, this, 'artillery'); }
   }
 }

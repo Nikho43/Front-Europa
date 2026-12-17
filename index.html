@@ -123,6 +123,23 @@ label.tg input{width:20px;height:20px;accent-color:var(--acc)}
 .slot button{width:38px;flex:none;padding:0}
 .slot-foot{display:flex;gap:10px;align-items:center}.slot-foot .sm{color:var(--dim);font-size:13px}
 #tools button{flex:1;min-height:36px;font-size:14px;padding:4px 6px}
+[hidden]{display:none!important}
+#pause{position:fixed;inset:0;display:none;place-items:center;background:rgba(8,9,9,.72);backdrop-filter:blur(3px);z-index:40}
+#pause .card{background:var(--panel);border:1px solid var(--line);padding:24px 28px;border-radius:6px;width:min(440px,92vw);max-height:90vh;overflow:auto}
+#pause h2{font-size:34px;margin:0 0 14px;letter-spacing:2px;text-align:center}
+.plist{display:grid;gap:8px}.plist>div{display:grid;gap:8px}
+.plist button{width:100%;min-height:44px;font-size:18px}
+.plist .slot{display:grid;text-align:left;gap:2px;padding:8px 12px}.plist .slot span{font:400 14px 'Barlow',sans-serif;color:#b9bbb0}
+.p-note{color:#c9c4ae;font-size:14px;margin:8px 0 0;min-height:1em}
+#title{width:min(360px,100%);justify-self:end;margin-right:6vw;background:rgba(14,15,15,.62);backdrop-filter:blur(3px);border:1px solid var(--line);border-radius:6px;padding:26px 26px 22px}
+#title h1{font-size:54px;margin:0 0 18px;text-align:center}#title h3{margin:0 0 4px}
+#title .big{min-height:56px;font-size:24px;background:var(--acc);color:#151410;border-color:#c4a45e}#title .big:hover{background:#b9995a}
+#menu:has(#title:not([hidden])){place-items:center stretch}
+@media(max-width:760px){#title{justify-self:center;margin-right:0}}
+.set h4{margin:10px 0 4px;font:600 15px 'Barlow Condensed',sans-serif;letter-spacing:1px;color:#c9c4ae;text-transform:uppercase}
+.set .row button{min-height:40px;font-size:16px}.set input[type=range]{width:100%;accent-color:var(--acc)}
+.set label{display:flex;gap:8px;align-items:center;min-height:36px}
+.m-load{width:100%;margin-top:8px;min-height:44px;font-size:18px}#m-load-panel{margin-top:8px}
 #end{position:fixed;inset:0;display:none;place-items:center;background:#000a center/cover no-repeat}
 #end.lose{background-image:linear-gradient(rgba(5,5,5,.25),rgba(5,5,5,.55)),url(img/defeat.jpg)}
 #end.win{background-image:linear-gradient(transparent 55%,rgba(5,5,5,.6)),url(img/victory.jpg);background-position:center top}
@@ -141,7 +158,14 @@ label.tg input{width:20px;height:20px;accent-color:var(--acc)}
 </head>
 <body>
 <div id="menu">
-  <div class="box">
+  <div id="title">
+    <h1>FRONT <span>EUROPA</span></h1>
+    <nav class="plist" id="t-main" aria-label="Menu principal"><button id="t-play" class="big">Jouer</button><button id="t-load">Charger une partie</button><button id="t-set">Réglages</button><button id="t-quit">Quitter</button></nav>
+    <div id="t-loadp" class="plist" hidden><h3>Charger une partie</h3><div id="m-load-list"></div><button id="m-up">Charger depuis un fichier…</button><input type="file" id="m-file" accept=".json,application/json" hidden><p class="p-note" id="m-load-msg" role="status"></p><button class="t-back">Retour</button></div>
+    <div id="t-setp" class="plist" hidden><h3>Réglages</h3><div id="t-set-body"></div><button class="t-back">Retour</button></div>
+    <div id="t-bye" class="plist" hidden><p class="p-note">Merci d'avoir joué. Tu peux fermer cet onglet.</p><button class="t-back">Revenir au menu</button></div>
+  </div>
+  <div class="box" hidden>
     <div>
       <h1>FRONT <span>EUROPA</span></h1>
       <p class="lead">Prototype de stratégie en temps réel. OTAN, Russie et Chine se disputent l'Europe : construis ta base, prends le pétrole, lève une armée et rase les bases adverses. Le sol se creuse sous les obus, les façades tombent, les forêts brûlent.</p>
@@ -181,12 +205,10 @@ label.tg input{width:20px;height:20px;accent-color:var(--acc)}
       <div class="row" id="o-weather"></div>
       <h3>Difficulté de l'IA</h3>
       <div class="row" id="o-difficulty"></div>
-      <h3>Graphismes</h3>
-      <div class="row" id="o-gfx"></div>
-      <h3>Contenu</h3>
-      <label class="tg"><input type="checkbox" id="o-gore" checked> Sang et démembrement</label>
+      <h3>Options</h3>
       <label class="tg"><input type="checkbox" id="o-fow" checked> Brouillard de guerre</label>
       <button id="start">Déployer</button>
+      <button id="t-back-setup" class="m-load">Retour</button>
     </div>
   </div>
 </div>
@@ -234,6 +256,15 @@ label.tg input{width:20px;height:20px;accent-color:var(--acc)}
   </div>
 </div>
 <div id="loading"><div class="lb"><div class="lt">CHARGEMENT…</div><div class="bar"><i id="load-bar"></i></div><div class="tip" id="load-tip"></div></div></div>
+<div id="pause" role="dialog" aria-modal="true" aria-label="Pause"><div class="card">
+  <h2>PAUSE</h2>
+  <div id="p-main" class="plist"><button id="p-resume">Reprendre</button><button id="p-giveup">Abandonner</button><button id="p-go-save">Sauvegarder la partie</button><button id="p-go-load">Charger une partie</button><button id="p-go-set">Réglages</button><button id="p-quit">Quitter</button></div>
+  <div id="p-sure" class="plist" hidden><p class="p-note">Abandonner la partie ? Elle sera comptée comme une défaite.</p><button id="p-sure-yes">Oui, abandonner</button><button class="p-back">Non, revenir</button></div>
+  <div id="p-set" class="plist" hidden><div id="p-set-body"></div><button class="p-back">Retour</button></div>
+  <div id="p-save" class="plist" hidden><div id="p-save-list"></div><button id="p-dl">Télécharger un fichier de sauvegarde</button><button class="p-back">Retour</button></div>
+  <div id="p-load" class="plist" hidden><div id="p-load-list"></div><button id="p-up">Charger depuis un fichier…</button><input type="file" id="p-file" accept=".json,application/json" hidden><button class="p-back">Retour</button></div>
+  <p class="p-note" id="p-msg" role="status"></p>
+</div></div>
 <div id="end"><div class="card"><h2 id="end-t">Victoire</h2><p id="end-p"></p><button id="end-b">Nouvelle partie</button></div></div>
 
 <script type="module" src="src/main.js"></script>
