@@ -153,6 +153,64 @@ label.tg input{width:20px;height:20px;accent-color:var(--acc)}
 #help{position:fixed;top:44px;left:12px;background:#0f1214e6;border:1px solid var(--line);border-radius:4px;padding:10px 14px;font-size:14px;display:none;max-width:340px}
 #help b{color:#ddd6c2}
 @media (max-width:700px){#side{width:170px}#top{right:170px;font-size:15px}#mini{width:130px;height:130px}#rot-r{left:110px}#rot-n{left:115px;bottom:110px}#log{left:150px}}
+
+/* ---------- interface en jeu, V2 : panneaux flottants et style par faction ---------- */
+body{--hud:#0f141bd9;--hl:#6ab0ff;--hl2:#2f6fb8;--edge:#3c5a7c;--cut:14px;--glow:0 0 12px #3d8de055;--hfont:'Barlow Condensed',sans-serif}
+body[data-fac=russia]{--hud:#1a1513e6;--hl:#e0563f;--hl2:#8e2a1e;--edge:#6a4a40;--cut:0px;--glow:none}
+body[data-fac=china]{--hud:#12130fe0;--hl:#e3bd5a;--hl2:#9c2b22;--edge:#7b6a3a;--cut:0px;--glow:0 0 10px #e3bd5a33}
+.panel,#top,#side,#info,#objective,#powers .pw,#b-tech{background:var(--hud);border:1px solid var(--edge);box-shadow:var(--glow),0 4px 14px #0009;backdrop-filter:blur(4px)}
+#top{right:0;height:46px;gap:16px;padding:0 10px 0 0;pointer-events:auto;border-width:0 0 1px 0;font-family:var(--hfont);font-size:19px;z-index:3}
+#top .fac{align-self:stretch;padding:0 34px 0 14px;gap:10px;background:linear-gradient(100deg,var(--hl2),transparent);clip-path:polygon(0 0,100% 0,calc(100% - 22px) 100%,0 100%);font-size:24px;letter-spacing:2px;text-transform:uppercase;font-style:italic}
+#top .fac i{display:none}#top .emb{width:30px;height:30px;color:#fff}
+#top .others{flex:1;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#top .res{display:flex;gap:18px;align-items:center}
+#top .r{display:inline-flex;gap:6px;align-items:center;font-variant-numeric:tabular-nums}#top .r svg{width:18px;height:18px;color:var(--hl)}
+#top .r small{color:var(--dim);font-size:14px}#top .money b{color:#f1d27a}#top .pow.low b,#top .pow.low svg{color:#ff7a5a}
+#tools{flex-wrap:nowrap;gap:4px}#tools button{flex:none;min-height:32px;padding:2px 10px;font-size:14px;background:transparent;border-color:var(--edge)}
+#objective{position:fixed;left:10px;top:56px;padding:6px 14px 6px 10px;border-left:3px solid var(--hl);display:grid;font-family:var(--hfont);pointer-events:none;z-index:2}
+#objective small{color:var(--hl);letter-spacing:2px;font-size:12px}#objective b{font-size:17px;letter-spacing:.5px;text-transform:uppercase}
+#b-tech{position:fixed;left:10px;top:112px;width:92px;min-height:44px;font-size:14px;line-height:1.05;display:grid;place-items:center;padding:4px;z-index:2}
+#powers{left:10px;top:164px;bottom:auto;max-width:none;width:92px;flex-direction:column;flex-wrap:nowrap;gap:6px;max-height:calc(100vh - 430px);overflow:auto;z-index:2}
+#powers .pw{width:92px;min-height:56px;font-size:13px;flex:none}
+#powers .cdw i{background:var(--hl)}#powers .pw.ready{border-color:var(--hl)}
+kbd{font:600 11px 'Barlow',sans-serif;color:var(--hl);border:1px solid var(--edge);border-radius:3px;padding:0 4px;margin-right:5px;background:#0006}
+#mini{left:auto;right:16px;top:60px;bottom:auto;width:190px;height:190px;border:2px solid var(--hl);box-shadow:var(--glow),0 0 0 5px #0b0f14cc,0 0 0 6px var(--edge);z-index:2}
+#radar{position:fixed;right:16px;top:60px;width:194px;height:194px;border-radius:50%;pointer-events:none;overflow:hidden;z-index:2}
+#radar i{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,transparent 0 300deg,color-mix(in srgb,var(--hl) 34%,transparent) 360deg);animation:sweep 5s linear infinite}
+#radar span{position:absolute;left:0;right:0;bottom:6px;text-align:center;font:600 10px var(--hfont);letter-spacing:3px;color:var(--hl);opacity:.8}
+@keyframes sweep{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#radar i{animation:none;opacity:.4}}
+.rot{bottom:auto;top:224px;z-index:3;width:34px;height:34px;min-height:34px;font-size:17px;background:var(--hud);border-color:var(--edge)}
+#rot-l{left:auto;right:186px}#rot-r{left:auto;right:6px}#rot-n{left:auto;right:6px;top:52px;bottom:auto}
+#side{top:auto;left:auto;right:10px;bottom:10px;width:min(396px,calc(100vw - 20px));max-height:min(46vh,430px);padding:8px 30px 8px 8px;gap:6px;border-radius:4px;clip-path:polygon(var(--cut) 0,100% 0,100% 100%,0 100%,0 var(--cut));z-index:2}
+#side .tabs button{background:#0006;border-color:var(--edge);font-size:14px;min-height:32px}
+#side .tabs button.on{background:color-mix(in srgb,var(--hl2) 60%,#000);border-color:var(--hl);color:#fff}
+#side .grid{grid-template-columns:repeat(4,1fr);overflow:auto;padding-right:2px}
+.it{min-height:74px;background:#0b0e12cc;border-color:var(--edge)}.it:hover:not(:disabled){border-color:var(--hl)}
+.it.arm{border-color:var(--hl);background:color-mix(in srgb,var(--hl2) 50%,#000)}.it .pg,.it .q{background:var(--hl)}
+.it .lb{font-size:13px}
+#egauge{position:absolute;right:8px;top:8px;bottom:8px;width:12px;background:#0008;border:1px solid var(--edge);overflow:hidden}
+#egauge i{position:absolute;left:0;right:0;bottom:0;height:50%;background:repeating-linear-gradient(#5fc25a 0 5px,transparent 5px 7px)}
+#egauge.low i{background:repeating-linear-gradient(#e0503c 0 5px,transparent 5px 7px)}
+#egauge span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-90deg);font:600 9px var(--hfont);letter-spacing:2px;color:#fff;white-space:nowrap;text-shadow:0 0 3px #000}
+#info{position:fixed;left:max(116px,calc(50vw - 208px - 310px));bottom:10px;width:min(620px,calc(100vw - 416px - 128px));min-height:92px;display:flex;gap:12px;align-items:stretch;padding:10px 12px;border-radius:4px;border-top:2px solid var(--hl);z-index:2}
+#info .i-main{flex:1;min-width:0}#info .n{font:700 20px var(--hfont);letter-spacing:.5px;text-transform:uppercase}
+#info .bar{background:#0009;height:8px;border-radius:0}#info .bar i{border-radius:0}
+#info .acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:0;align-content:start;width:min(250px,46%)}
+#info .acts button{min-height:34px;font-size:13px;padding:2px 6px;text-align:left;background:#0006;border-color:var(--edge);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#info .acts button.on{border-color:var(--hl);background:color-mix(in srgb,var(--hl2) 55%,#000);color:#fff}
+#log{left:116px;bottom:auto;top:112px}
+#tech{inset:0}#help{z-index:6}
+body[data-fac=russia] #top .fac{font-style:normal;font-weight:800;clip-path:none;border-right:4px double var(--hl);padding-right:18px}
+body[data-fac=russia] :is(#side,#info,#objective,#powers .pw,#b-tech){border-width:2px;border-style:solid;border-color:#7a5a4e #3a2a24 #3a2a24 #7a5a4e;border-radius:0;background:linear-gradient(#211a17f0,#15110fe8)}
+body[data-fac=russia] #info{border-top:3px solid var(--hl)}body[data-fac=russia] #objective{border-left:5px solid var(--hl)}
+body[data-fac=russia] #mini{border-color:#8a8078;box-shadow:0 0 0 5px #1a1513,0 0 0 7px var(--hl2)}
+body[data-fac=china] #top .fac{font-style:normal;clip-path:none;background:linear-gradient(90deg,var(--hl2),#5a1612 70%,transparent);border-bottom:2px solid var(--hl)}
+body[data-fac=china] :is(#side,#info,#objective,#powers .pw,#b-tech){border-radius:10px;border-color:var(--hl);outline:1px solid #e3bd5a33;outline-offset:-5px}
+body[data-fac=china] #side{clip-path:none}body[data-fac=china] #objective{border-left:1px solid var(--hl)}
+body[data-fac=china] #mini{border-color:var(--hl);box-shadow:0 0 0 4px #12130f,0 0 0 6px var(--hl2)}
+@media(max-width:1100px){#info{left:10px;width:calc(100vw - 430px)}#top .others{display:none}}
+@media(max-width:820px){#side{max-height:34vh;width:calc(100vw - 20px)}#info{bottom:calc(34vh + 16px);width:calc(100vw - 20px)}#mini,#radar{width:130px;height:130px}#rot-l{right:122px}.rot{top:160px}#rot-n{top:52px}#objective{display:none}#b-tech{top:56px}#powers{top:108px}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head>
@@ -217,18 +275,27 @@ label.tg input{width:20px;height:20px;accent-color:var(--acc)}
 <div id="vignette"></div>
 <canvas id="overlay"></canvas>
 <div id="hud">
-  <div id="top"><span class="fac"><i></i><b id="t-fac">OTAN</b></span><span class="money" id="t-money">$0</span><span id="t-inc">+0/s</span><span id="t-pow" class="pow">Énergie</span><span id="t-cp" class="cp">PC 0</span><span class="others" id="t-others"></span></div>
+  <div id="top">
+    <span class="fac"><svg class="emb" viewBox="0 0 40 40" aria-hidden="true"><g id="emb-g"></g></svg><b id="t-fac">OTAN</b></span>
+    <span class="others" id="t-others"></span>
+    <span class="res">
+      <span class="r money" title="Pétrole : ta monnaie"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 18h10M7 18l2-12h2l2 12M8 10h4M3 6l6-2M9 3v3" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><b id="t-money">$0</b><small id="t-inc">+0/s</small></span>
+      <span class="r pow" id="t-pow" title="Énergie"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11 1 4 11h5l-1 8 8-11h-5z" fill="currentColor"/></svg><b>0</b></span>
+      <span class="r cp" title="Points de commandement"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m10 1 2.6 5.6 6 .7-4.5 4.1 1.3 6L10 14.300 4.600 17.400l1.300-6L1.400 7.300l6-.7z" fill="currentColor"/></svg><b id="t-cp">0</b></span>
+      <span class="r pop" title="Tes unités sur le terrain"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="7" cy="6" r="3" fill="currentColor"/><path d="M1 18c0-4 3-6 6-6s6 2 6 6zM14 4a3 3 0 0 1 0 6M15 12c2 .5 4 2.500 4 6h-3" fill="currentColor"/></svg><b id="t-pop">0</b></span>
+    </span>
+    <span id="tools"><button id="b-help" title="Commandes">Aide</button><button id="b-sound">Son</button><button id="b-menu" title="Menu (Échap)">Menu</button></span>
+  </div>
+  <div id="objective"><small>OBJECTIF</small><b id="obj-t">Détruire toutes les bases ennemies</b></div>
+  <button id="b-tech" class="techb" title="Roue technologique (touche T)"><kbd>T</kbd>Roue techno</button>
+  <div id="radar" aria-hidden="true"><i></i><span>RADAR</span></div>
   <div id="side">
-    <div id="tools"><button id="b-help" title="Commandes">Aide</button><button id="b-sound">Son</button><button id="b-menu">Menu</button></div>
-    <button id="b-tech" class="techb" title="Roue technologique (touche T)">Roue technologique</button>
-    <h2>Construction</h2>
     <div class="tabs" id="build-tabs" role="tablist"></div>
-    <h2>Production</h2>
     <div class="tabs" id="prod-tabs" role="tablist"></div>
     <div class="grid" id="items"></div>
-    <h2>Sélection</h2>
-    <div id="info"></div>
+    <div id="egauge" title="Énergie produite et consommée"><i></i><span>ÉNERGIE</span></div>
   </div>
+  <div id="info"></div>
   <canvas id="mini" width="200" height="200"></canvas>
   <button class="rot" id="rot-l" title="Pivoter la caméra (touche ,)" aria-label="Pivoter à gauche">⟲</button>
   <button class="rot" id="rot-r" title="Pivoter la caméra (touche .)" aria-label="Pivoter à droite">⟳</button>

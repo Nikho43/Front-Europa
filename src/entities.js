@@ -142,7 +142,7 @@ export class Unit {
     this.path = [];
     this.setPath(x, z);
     this.dest = [x, z];
-    if (!keepTarget) { this.target = null; this.order = 'move'; this.amove = null; this.clearMission(); }
+    if (!keepTarget) { this.target = null; this.order = 'move'; this.amove = null; this.patrol = null; this.clearMission(); }
     this.stucks = 0;
     if (this.plane) this.rtb = false;
   }
@@ -159,7 +159,8 @@ export class Unit {
     this.clearMission();
     this.order = order; this.goal = goal; this.target = null; this.amove = null; this.repath = 0; this.path = [];
   }
-  stop() { this.path = []; this.target = null; this.order = 'idle'; this.amove = null; this.clearMission(); }
+  stop() { this.path = []; this.target = null; this.order = 'idle'; this.amove = null; this.patrol = null; this.clearMission(); }
+  setPatrol(x, z) { this.hold = false; this.amoveTo(x, z); this.patrol = { a: [this.x, this.z], b: [x, z], to: 'b' }; }
 
   findTarget(radius, vs = this.stats.vs, x = this.x, z = this.z) {
     let best = null, bd = radius;
@@ -173,6 +174,10 @@ export class Unit {
   }
 
   update(dt) {
+    if (this.patrol && this.order === 'idle' && !this.target && !this.path.length && !this.pathPending) {   // patrouille : aller-retour
+      const P = this.patrol; P.to = P.to === 'a' ? 'b' : 'a'; const q = P[P.to];
+      this.amoveTo(q[0], q[1]); this.patrol = P;
+    }
     if (this.evictTo) {   // sort de l'emprise d'un chantier, sans tenir compte des cases bloquées
       const [ex, ez] = this.evictTo, dx = ex - this.x, dz = ez - this.z, d = Math.hypot(dx, dz), st = Math.max(6, this.stats.speed * 1.5) * dt;
       if (d <= st || this.plane) { this.x = ex; this.z = ez; this.evictTo = null; if (this.path.length || this.dest) { const q = this.dest; this.path = []; if (q && !this.downed) this.setPath(q[0], q[1]); } }
@@ -225,7 +230,7 @@ export class Unit {
       inRange = d <= s.range && (!s.minRange || d >= s.minRange);
       if (this.order === 'attack' || this.order === 'engage') {
         if (!inRange) {
-          if (this.order === 'engage' && d > (this.amove ? Math.max(s.range + 25, s.sight + 8) : s.range + 10)) { this.target = null; }
+          if (this.order === 'engage' && (this.hold || d > (this.amove ? Math.max(s.range + 25, s.sight + 8) : s.range + 10))) { this.target = null; }
           else {
             this.repath -= dt;
             if ((this.repath <= 0 || !this.path.length) && !this.pathPending) {
@@ -733,6 +738,14 @@ export class Building {
     if (type === 'derrick') { const o = G.oil.find(o => Math.hypot(o.x - x, o.z - z) < 4); if (o) { o.taken = this; this.oil = o; } }
     if (owner >= 0) G.buildings.push(this); else { this.pid = G.propSeq = (G.propSeq || 0) + 1; G.props.push(this); }
   }
+  // vente : rend la moitié du prix, au prorata de l'état
+  sell() {
+    if (this.dead || this.type === 'hq') return 0;
+    const P = G.players[this.owner], back = Math.round((this.stats.cost || 0) * 0.5 * Math.max(0.2, this.hp / this.maxHp) * Math.max(0.3, this.progress));
+    P.money += back; G.loading = true; this.destroy(this.x, this.z); G.loading = false;
+    G.scene.remove(this.parts.group);
+    return back;
+  }
   // les unités au sol présentes sur l'emprise s'écartent avant le chantier
   evict() {
     const T = G.terrain, hw = this.w / 2 + 2.5, hd = this.d / 2 + 2.5;
@@ -828,6 +841,11 @@ export class Building {
   }
   update(dt) {
     const st = this.stats, P = G.players[this.owner];
+    if (this.repairing) {   // réparation payante : 4 % des PV par seconde
+      const need = this.maxHp - this.hp, step = Math.min(need, this.maxHp * 0.04 * dt), cost = step / this.maxHp * (st.cost || 0) * 0.35;
+      if (need <= 0.5 || this.progress < 1) this.repairing = false;
+      else if (P.money >= cost) { P.money -= cost; this.hp += step; }
+    }
     if (this.progress < 1) {
       const rate = 1 / st.time;
       this.progress = Math.min(1, this.progress + rate * dt);

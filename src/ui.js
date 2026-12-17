@@ -54,6 +54,10 @@ export function log(msg) {
 }
 
 export function initUI() {
+  const fac = G.players[G.me].faction; document.body.dataset.fac = fac;
+  $('emb-g').innerHTML = { nato: '<circle cx="20" cy="20" r="15" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M20 2 23 17 38 20 23 23 20 38 17 23 2 20 17 17z" fill="currentColor"/>',
+    russia: '<path d="M20 3 24.500 15h13l-10.500 7.500 4 12.500L20 27.500 9 35l4-12.500L2.500 15h13z" fill="currentColor"/>',
+    china: '<circle cx="20" cy="20" r="16" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 8 22.800 16.500h9L24.500 21.800l2.800 8.700L20 25.200l-7.300 5.300 2.800-8.700-7.300-5.300h9z" fill="currentColor"/>' }[fac] || '';
   G.log = log;
   ov = $('overlay'); octx = ov.getContext('2d');
   mini = $('mini'); mctx = mini.getContext('2d');
@@ -103,9 +107,8 @@ export function updateCamera(dt) {
   if (keys.has('ArrowDown') || keys.has('KeyS')) mz += 1;
   if (keys.has('ArrowLeft') || keys.has('KeyA') || keys.has('KeyQ')) mx -= 1;
   if (keys.has('ArrowRight') || keys.has('KeyD')) mx += 1;
-  const sideW = $('side').offsetWidth;
   if (mouse.in && !mouse.down && !mouse.mid) {
-    if (mouse.x < 8) mx -= 1; if (mouse.x > innerWidth - sideW - 4 && mouse.x < innerWidth - sideW + 2) mx += 1;
+    if (mouse.x < 8) mx -= 1; if (mouse.x > innerWidth - 8) mx += 1;
     if (mouse.y < 8) mz -= 1; if (mouse.y > innerHeight - 8) mz += 1;
   }
   if (keys.has('Comma') || keys.has('PageUp')) G.camAngle += dt * 1.6;
@@ -177,12 +180,18 @@ function onDown(e) {
   mouse.x = e.clientX; mouse.y = e.clientY;
   if (G.over) return;
   if (e.button === 1) { mouse.mid = true; mouse.sx = e.clientX; e.preventDefault(); return; }
-  if (e.button === 2) { if (targeting) { targeting = null; return; } rightClick(e); return; }
+  if (e.button === 2) { if (armed) { armed = null; infoT = 0; return; } if (targeting) { targeting = null; return; } rightClick(e); return; }
   if (e.button !== 0) return;
   if (targeting) {
     const g = groundAt(e.clientX, e.clientY);
     if (g && usePower(G.me, targeting.id, g.x, g.z)) uiSound('done'); else uiSound('error');
     targeting = null; return;
+  }
+  if (armed) {
+    const g = groundAt(e.clientX, e.clientY), us = [...G.selection].filter(u => u.isUnit && u.owner === G.me && !u.dead);
+    if (g) us.forEach(u => { const x = g.x + rand(-3, 3), z = g.z + rand(-3, 3); if (armed === 'patrol') u.setPatrol(x, z); else { u.hold = false; u.amoveTo(x, z); } });
+    if (g) { flash(g.x, g.z, armed === 'patrol' ? 0x6ab0ff : 0xff8a40); uiSound('click'); }
+    armed = null; infoT = 0; return;
   }
   if (placing) { tryPlace(); return; }
   mouse.down = true; mouse.sx = e.clientX; mouse.sy = e.clientY; mouse.box = false;
@@ -297,7 +306,7 @@ function ringMat(c) { return ringMats[c] ||= new G.THREE.MeshBasicMaterial({ col
 
 function onKey(e) {
   if (e.code === 'Escape') { if (pauseOpen()) togglePause(false); else if (targeting) targeting = null; else if (!$('tech').hidden) toggleTech(false); else if (placing) cancelPlace(); else if (G.selection.size) clearSel(); else togglePause(true); return; }
-  if (e.code === 'F10' || e.code === 'KeyP') { e.preventDefault(); togglePause(); return; }
+  if (e.code === 'F10') { e.preventDefault(); togglePause(); return; }
   if (G.paused) return;
   if (G.over || !G.terrain) return;
   keys.add(e.code);
@@ -313,8 +322,13 @@ function onKey(e) {
     }
   }
   if (e.code === 'KeyN') rotTarget = Math.round(G.camAngle / (Math.PI * 2)) * Math.PI * 2;
-  if (e.code === 'KeyX') for (const s of G.selection) if (s.isUnit && s.owner === G.me) s.stop();
+  if (e.code === 'KeyX') action('stop');
   if (e.code === 'KeyU') action('unload');
+  if (e.code === 'KeyP') action('patrol');
+  if (e.code === 'KeyG') action('hold');
+  if (e.code === 'KeyA' && e.shiftKey) action('amove');
+  if (e.code === 'KeyR') action('repair');
+  if (e.code === 'Delete') action('sell');
   if (e.code === 'KeyT') toggleTech();
   if (e.code === 'KeyH') { const hq = G.buildings.find(b => b.owner === G.me && b.type === 'hq') || G.buildings.find(b => b.owner === G.me); if (hq) centerOn(hq.x, hq.z); }
   if (e.code === 'Space') { e.preventDefault(); const s = [...G.selection][0]; if (s) centerOn(s.x, s.z); }
@@ -455,11 +469,28 @@ function refreshInfo() {
     for (const s of sel) if (s.isUnit) counts[s.stats.name] = (counts[s.stats.name] || 0) + 1;
     html = `<div class="n">${sel.length} unités</div>` + Object.entries(counts).map(([k, v]) => `<div class="sm">${v} × ${k}</div>`).join('');
   }
-  if (acts.length) html += '<div class="acts">' + acts.map(([k, label]) => `<button data-act="${k}">${label}</button>`).join('') + '</div>';
+  const myU = sel.filter(x => x.isUnit && x.owner === G.me), myB = sel.filter(x => x.isBuilding && x.owner === G.me);
+  if (myU.length) {
+    acts.unshift(['stop', 'Arrêter', 'X'], ['amove', 'Attaquer', '⇧A', armed === 'amove'], ['patrol', 'Patrouille', 'P', armed === 'patrol'], ['hold', 'Tenir', 'G', myU.every(u => u.hold)]);
+    if (myU.some(u => u.patrol)) html += '<div class="sm">En patrouille</div>';
+  }
+  if (myB.length && !myB.some(b => b.type === 'hq')) acts.push(['repair', myB.some(b => b.repairing) ? 'Réparation…' : 'Réparer', 'R', myB.some(b => b.repairing)], ['sell', 'Vendre', 'Suppr']);
+  else if (myB.length) acts.push(['repair', myB.some(b => b.repairing) ? 'Réparation…' : 'Réparer', 'R', myB.some(b => b.repairing)]);
+  html = `<div class="i-main">${html}</div>`;
+  if (acts.length) html += '<div class="acts">' + acts.map(([k, label, key, on]) => `<button data-act="${k}"${on ? ' class="on"' : ''}>${key ? `<kbd>${key}</kbd>` : ''}${label}</button>`).join('') + '</div>';
+  if (0) html += '<div class="acts">' + acts.map(([k, label]) => `<button data-act="${k}">${label}</button>`).join('') + '</div>';
   if (html !== lastInfo) { el.innerHTML = html; lastInfo = html; }
 }
-let lastInfo = '';
+let lastInfo = '', armed = null;
 function action(k) {
+  const us = [...G.selection].filter(u => u.isUnit && u.owner === G.me && !u.dead), bs = [...G.selection].filter(b => b.isBuilding && b.owner === G.me && !b.dead);
+  if (k === 'stop') { us.forEach(u => { u.stop(); u.hold = false; }); armed = null; uiSound('click'); }
+  if (k === 'hold') { const on = !us.every(u => u.hold); us.forEach(u => { u.stop(); u.hold = on; }); uiSound('click'); }
+  if (k === 'amove' || k === 'patrol') { armed = armed === k ? null : k; if (armed) log(k === 'patrol' ? 'Patrouille : clique le point d\'arrivée (clic droit pour annuler)' : 'Attaque en mouvement : clique la destination (clic droit pour annuler)'); }
+  if (k === 'repair') { bs.forEach(b => (b.repairing = !b.repairing && b.hp < b.maxHp)); uiSound('click'); }
+  if (k === 'sell') { let t = 0; bs.forEach(b => { G.selection.delete(b); t += b.sell(); }); if (t) { log(`Bâtiment vendu : +$${t}`); uiSound('done'); } }
+  if (k === 'tech') toggleTech();
+  infoT = 0;
   if (k === 'unload') {
     let n = 0;
     for (const s of G.selection) if (s.isUnit && s.owner === G.me && s.cargo) n += s.unload();
@@ -652,9 +683,11 @@ export function updateUI(dt) {
   const P = G.players[G.me];
   $('t-money').textContent = '$' + Math.floor(P.money);
   $('t-inc').textContent = `+${Math.round(P.income)}/s`;
-  const pw = $('t-pow'); pw.textContent = `Énergie ${P.powGen - P.powUse >= 0 ? '+' : ''}${P.powGen - P.powUse}`; pw.classList.toggle('low', P.lowPower);
+  const pw = $('t-pow'); pw.querySelector('b').textContent = `${P.powGen - P.powUse >= 0 ? '+' : ''}${P.powGen - P.powUse}`; pw.classList.toggle('low', P.lowPower);
+  $('t-pop').textContent = G.units.reduce((n, u) => n + (u.owner === G.me), 0);
+  const eg = $('egauge'); eg.classList.toggle('low', P.lowPower); eg.firstElementChild.style.height = Math.round(Math.min(1, P.powGen ? (P.powGen - P.powUse) / P.powGen * 0.5 + 0.5 : 0) * 100) + '%';
   pw.title = `Production ${P.powGen}, consommation ${P.powUse}` + (P.lowPower ? '. Sous-alimentation : production et défenses ralenties' : '');
-  $('t-cp').textContent = `PC ${P.cp}`;
+  $('t-cp').textContent = P.cp;
   if (targeting) {
     const g = groundAt(mouse.x, mouse.y);
     targetRing.visible = !!g;
