@@ -55,6 +55,9 @@ export function initUI() {
   $('b-help').onclick = () => { const h = $('help'); h.style.display = h.style.display === 'block' ? 'none' : 'block'; };
   $('b-sound').onclick = () => { soundOn = !soundOn; setVolume(soundOn ? 0.5 : 0); $('b-sound').textContent = soundOn ? 'Son' : 'Muet'; };
   $('b-menu').onclick = () => location.reload();
+  $('rot-l').onclick = () => rotBy(Math.PI / 4);
+  $('rot-r').onclick = () => rotBy(-Math.PI / 4);
+  $('rot-n').onclick = () => { rotTarget = Math.round(G.camAngle / (Math.PI * 2)) * Math.PI * 2; };
   buildSidebar();
   drawMiniBg();
   rallyMarker = new G.THREE.Mesh(new G.THREE.ConeGeometry(0.5, 1.6, 6), new G.THREE.MeshBasicMaterial({ color: 0xf0c040 }));
@@ -79,6 +82,9 @@ export function updateCamera(dt) {
     if (mouse.x < 8) mx -= 1; if (mouse.x > innerWidth - sideW - 4 && mouse.x < innerWidth - sideW + 2) mx += 1;
     if (mouse.y < 8) mz -= 1; if (mouse.y > innerHeight - 8) mz += 1;
   }
+  if (keys.has('Comma') || keys.has('PageUp')) G.camAngle += dt * 1.6;
+  if (keys.has('Period') || keys.has('PageDown')) G.camAngle -= dt * 1.6;
+  if (rotTarget !== null) { const d = rotTarget - G.camAngle; G.camAngle += d * Math.min(1, dt * 8); if (Math.abs(d) < 0.002) { G.camAngle = rotTarget; rotTarget = null; } }
   const a = G.camAngle, T = G.terrain;
   G.camTarget.x = clamp(G.camTarget.x + (mx * Math.cos(a) + mz * Math.sin(a)) * sp, -T.half + 10, T.half - 10);
   G.camTarget.z = clamp(G.camTarget.z + (-mx * Math.sin(a) + mz * Math.cos(a)) * sp, -T.half + 10, T.half - 10);
@@ -86,6 +92,8 @@ export function updateCamera(dt) {
   G.camera.position.set(G.camTarget.x + Math.sin(a) * z * 0.72, ty + z, G.camTarget.z + Math.cos(a) * z * 0.72);
   G.camera.lookAt(G.camTarget.x, ty, G.camTarget.z);
 }
+let rotTarget = null;
+const rotBy = d => { rotTarget = (rotTarget ?? G.camAngle) + d; };
 export function centerOn(x, z) { G.camTarget.x = x; G.camTarget.z = z; }
 
 // Rayon souris -> sol
@@ -250,6 +258,7 @@ function onKey(e) {
       groups[n].t = now;
     }
   }
+  if (e.code === 'KeyN') rotTarget = Math.round(G.camAngle / (Math.PI * 2)) * Math.PI * 2;
   if (e.code === 'KeyX') for (const s of G.selection) if (s.isUnit && s.owner === G.me) s.stop();
   if (e.code === 'KeyH') { const hq = G.buildings.find(b => b.owner === G.me && b.type === 'hq') || G.buildings.find(b => b.owner === G.me); if (hq) centerOn(hq.x, hq.z); }
   if (e.code === 'Space') { e.preventDefault(); const s = [...G.selection][0]; if (s) centerOn(s.x, s.z); }
@@ -358,7 +367,7 @@ const barColor = f => (f > 0.6 ? '#5fc25a' : f > 0.3 ? '#e0b43c' : '#e0503c');
 
 // ---------- Minicarte ----------
 function drawMiniBg() {
-  const T = G.terrain, n = 190;
+  const T = G.terrain, n = 256;
   miniBg = document.createElement('canvas'); miniBg.width = miniBg.height = n;
   const c = miniBg.getContext('2d'), img = c.createImageData(n, n);
   const col = T.geo.attributes.color.array;
@@ -373,9 +382,18 @@ function drawMiniBg() {
   c.putImageData(img, 0, 0);
   for (const t of T.trees.list) { c.fillStyle = 'rgba(20,50,20,.6)'; c.fillRect((t.x + T.half) / T.size * n - 1, (t.z + T.half) / T.size * n - 1, 2, 2); }
 }
+// La minicarte tourne avec la caméra : la direction de vue pointe toujours vers le haut.
 function drawMini() {
   const T = G.terrain, W = mini.width, s = W / T.size;
   const mx = x => (x + T.half) * s;
+  mctx.setTransform(1, 0, 0, 1, 0, 0);
+  mctx.fillStyle = '#0c0d0c'; mctx.fillRect(0, 0, W, W);
+  mctx.save();
+  mctx.beginPath(); mctx.arc(W / 2, W / 2, W / 2, 0, Math.PI * 2); mctx.clip();
+  // carte entière inscrite dans le cercle quel que soit l'angle
+  const k = Math.SQRT1_2;
+  mctx.translate(W / 2, W / 2); mctx.rotate(G.camAngle); mctx.scale(k, k); mctx.translate(-W / 2, -W / 2);
+  miniXf = mctx.getTransform();
   mctx.drawImage(miniBg, 0, 0, W, W);
   mctx.fillStyle = '#000';
   for (const o of G.oil) { mctx.fillRect(mx(o.x) - 2, mx(o.z) - 2, 4, 4); }
@@ -402,11 +420,19 @@ function drawMini() {
     pts.forEach((p, i) => (i ? mctx.lineTo(mx(p.x), mx(p.z)) : mctx.moveTo(mx(p.x), mx(p.z))));
     mctx.closePath(); mctx.stroke();
   }
+  mctx.restore();
+  // repère nord
+  const na = G.camAngle; mctx.fillStyle = '#c9b98a'; mctx.font = '600 12px Barlow, sans-serif'; mctx.textAlign = 'center'; mctx.textBaseline = 'middle';
+  mctx.fillText('N', W / 2 - Math.sin(na) * (W / 2 - 10), W / 2 - Math.cos(na) * (W / 2 - 10));
 }
+let miniXf = null;
 let fowImg = null; const fowCv = document.createElement('canvas');
 function miniClick(e) {
   const r = mini.getBoundingClientRect(), T = G.terrain;
-  const x = (e.clientX - r.left) / r.width * T.size - T.half, z = (e.clientY - r.top) / r.height * T.size - T.half;
+  if (!miniXf) return;
+  const px = (e.clientX - r.left) / r.width * mini.width, py = (e.clientY - r.top) / r.height * mini.height;
+  const p = new DOMPoint(px, py).matrixTransform(miniXf.inverse());
+  const x = p.x / mini.width * T.size - T.half, z = p.y / mini.height * T.size - T.half;
   if (e.button === 2) {
     const units = [...G.selection].filter(s => s.isUnit && s.owner === G.me);
     units.forEach(u => u.moveTo(x + rand(-4, 4), z + rand(-4, 4)));
@@ -416,7 +442,7 @@ function miniClick(e) {
 }
 
 // ---------- Mise à jour par image ----------
-let miniT = 0, infoT = 0;
+let miniT = 0, infoT = 0, lastAng = 0;
 export function updateUI(dt) {
   const P = G.players[G.me];
   $('t-money').textContent = '$' + Math.floor(P.money);
@@ -438,7 +464,7 @@ export function updateUI(dt) {
   rallyMarker.visible = !!selB;
   if (selB) rallyMarker.position.set(selB.rally[0], G.terrain.groundY(selB.rally[0], selB.rally[1]) + 1.2 + Math.sin(G.time * 4) * 0.2, selB.rally[1]);
 
-  miniT -= dt; if (miniT <= 0) { miniT = 0.2; drawMini(); refreshSidebar(); }
+  miniT -= dt; if (miniT <= 0 || G.camAngle !== lastAng) { if (miniT <= 0) { miniT = 0.2; refreshSidebar(); } lastAng = G.camAngle; drawMini(); }
   infoT -= dt; if (infoT <= 0) { infoT = 0.25; refreshInfo(); }
   drawOverlay();
 }

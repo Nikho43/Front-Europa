@@ -64,8 +64,10 @@ label.tg input{width:20px;height:20px;accent-color:var(--acc)}
 #info .bar{height:6px;background:#2b3135;border-radius:3px;margin:5px 0}
 #info .bar i{display:block;height:100%;border-radius:3px;background:#5fc25a}
 #info .sm{color:var(--dim);font-size:13px}
-#mini{position:fixed;left:10px;bottom:10px;width:190px;height:190px;border:2px solid #3e464c;border-radius:4px;background:#000;cursor:crosshair}
-#log{position:fixed;left:212px;bottom:12px;max-width:44ch;font:600 16px 'Barlow Condensed';color:#f0e8cf;text-shadow:0 1px 2px #000;pointer-events:none}
+#mini{position:fixed;left:12px;bottom:12px;width:200px;height:200px;border:3px solid #3e4240;border-radius:50%;background:#000;cursor:crosshair;box-shadow:0 2px 10px #0008}
+.rot{position:fixed;bottom:12px;width:40px;height:40px;min-height:40px;padding:0;border-radius:50%;font-size:20px;line-height:1}
+#rot-l{left:8px}#rot-r{left:178px}#rot-n{left:183px;bottom:178px;width:34px;height:34px;min-height:34px;font-size:15px}
+#log{position:fixed;left:226px;bottom:12px;max-width:44ch;font:600 16px 'Barlow Condensed';color:#f0e8cf;text-shadow:0 1px 2px #000;pointer-events:none}
 #log div{animation:fade 5s forwards}
 @keyframes fade{0%,70%{opacity:1}100%{opacity:0}}
 #tools{display:flex;gap:6px;flex-wrap:wrap}
@@ -75,7 +77,7 @@ label.tg input{width:20px;height:20px;accent-color:var(--acc)}
 #end h2{font-size:44px;margin:0 0 6px}
 #help{position:fixed;top:44px;left:12px;background:#0f1214e6;border:1px solid var(--line);border-radius:4px;padding:10px 14px;font-size:14px;display:none;max-width:340px}
 #help b{color:#ddd6c2}
-@media (max-width:700px){#side{width:170px}#top{right:170px;font-size:15px}#mini{width:120px;height:120px}#log{left:140px}}
+@media (max-width:700px){#side{width:170px}#top{right:170px;font-size:15px}#mini{width:130px;height:130px}#rot-r{left:110px}#rot-n{left:115px;bottom:110px}#log{left:150px}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
 </head>
@@ -104,7 +106,7 @@ label.tg input{width:20px;height:20px;accent-color:var(--acc)}
         <div><b>Clic droit</b> déplacer / attaquer</div>
         <div><b>Ctrl + clic droit</b> attaque en mouvement</div>
         <div><b>Flèches, ZQSD, WASD, bords</b> caméra</div>
-        <div><b>Molette</b> zoom, <b>clic molette</b> rotation</div>
+        <div><b>Molette</b> zoom, <b>clic molette</b> ou <b>, .</b> pivoter</div>
         <div><b>Ctrl + 1-9</b> groupes, <b>X</b> stop, <b>H</b> base</div>
       </div>
     </div>
@@ -143,14 +145,17 @@ label.tg input{width:20px;height:20px;accent-color:var(--acc)}
     <h2>Sélection</h2>
     <div id="info"></div>
   </div>
-  <canvas id="mini" width="190" height="190"></canvas>
+  <canvas id="mini" width="200" height="200"></canvas>
+  <button class="rot" id="rot-l" title="Pivoter la caméra (touche ,)" aria-label="Pivoter à gauche">⟲</button>
+  <button class="rot" id="rot-r" title="Pivoter la caméra (touche .)" aria-label="Pivoter à droite">⟳</button>
+  <button class="rot" id="rot-n" title="Remettre le nord en haut (touche N)" aria-label="Nord">N</button>
   <div id="log"></div>
   <div id="help">
     <b>Clic gauche</b> : sélectionner (double-clic : même type à l'écran)<br>
     <b>Clic droit</b> : déplacer, attaquer, point de ralliement<br>
     <b>Ctrl + clic droit</b> : attaque en mouvement<br>
     <b>Flèches / ZQSD / WASD</b> : caméra, <b>molette</b> : zoom<br>
-    <b>Clic molette + glisser</b> : rotation<br>
+    <b>Clic molette + glisser</b>, <b>,</b> / <b>.</b> ou <b>Page préc. / suiv.</b> : pivoter la caméra (la minicarte suit), <b>N</b> : nord en haut<br>
     <b>Ctrl+1-9</b> : créer un groupe, <b>1-9</b> : le rappeler<br>
     <b>X</b> : stop, <b>H</b> : centrer sur la base, <b>Échap</b> : annuler<br>
     Construis près de tes bâtiments. Les derricks se posent sur les taches de pétrole noires.
