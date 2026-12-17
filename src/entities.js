@@ -1,6 +1,7 @@
 // Unités et bâtiments : déplacement (sol, air, mer), combat, missions spéciales, blessés, production, destruction.
 import { G, rand, clamp, hostile, allied } from './state.js';
 import { BUILDINGS, PROPS, VS, unitStats } from './config.js';
+import { realUnit, realSoldier } from './gltf.js';
 import { makeSoldier, makeVehicle, makeHeli, makeJet, makeDrone, makeShip, makeStructure, makeRing, mat } from './models.js';
 import { requestPath } from './pathfinding.js';
 import { fire, splashDamage, intercept, JAMMABLE } from './combat.js';
@@ -67,12 +68,13 @@ export class Unit {
     this.inf = s.armor === 'inf'; this.vehicle = s.armor === 'veh';
     this.plane = !!s.plane; this.air = s.armor === 'air'; this.naval = !!s.naval; this.sub = s.armor === 'sub';
     this.layer = this.plane ? 3 : this.air ? 2 : this.naval ? 1 : 0;
-    this.mesh = s.model === 'soldier' ? makeSoldier(F, kind, s.gear)
+    const proc = () => s.model === 'soldier' ? makeSoldier(F, kind, s.gear)
       : s.model === 'heli' ? makeHeli(F, P.faction, s)
       : s.model === 'jet' ? makeJet(F, s)
       : s.model === 'drone' || s.model === 'loiter' ? makeDrone(F, s)
       : s.model === 'ship' || s.model === 'sub' ? makeShip(F, s)
       : makeVehicle(F, kind, s);
+    this.mesh = (s.model === 'soldier' ? realSoldier(P.faction, kind) : realUnit(P.faction, kind, proc)) || proc();
     const T = G.terrain;
     this.y = this.naval ? T.waterLevel : T.groundY(x, z) + (this.air ? 2 : 0);
     this.tilt = 0; this.bank = 0; this.trackD = 0; this.rate = 1;
@@ -119,7 +121,7 @@ export class Unit {
     }
     const y = T.groundY(this.x, this.z);
     this.mesh.position.set(this.x, y + (this.downed ? 0.25 : 0) + (this.dropY || 0), this.z);
-    this.mesh.rotation.set(this.downed ? -Math.PI / 2 : 0, this.heading, 0);
+    this.mesh.rotation.set(this.downed && !ud.anim ? -Math.PI / 2 : 0, this.heading, 0);
     if (this.vehicle) {
       const f = 2, sx = Math.sin(this.heading), cz = Math.cos(this.heading);
       const pitch = Math.atan2(T.groundY(this.x + sx * f, this.z + cz * f) - T.groundY(this.x - sx * f, this.z - cz * f), 2 * f);
@@ -298,7 +300,8 @@ export class Unit {
     }
     // animation
     if (this.inf) {
-      const P = this.mesh.userData.parts;
+      const P = this.mesh.userData.parts, an = this.mesh.userData.anim;
+      if (an) an.set(this.moving ? 'run' : this.target && !this.target.dead && this.order !== 'move' ? 'fire' : 'idle');
       if (this.moving) {
         this.walk += dt * 11;
         P.legL.rotation.x = Math.sin(this.walk) * 0.7; P.legR.rotation.x = -Math.sin(this.walk) * 0.7;
@@ -605,6 +608,7 @@ export class Unit {
     this.bleed -= dt;
     const P = this.mesh.userData.parts;
     P.armR.rotation.x = -1.6 + Math.sin(G.time * 3 + this.id) * 0.5;     // il agite le bras
+    this.mesh.userData.anim?.set(this.mesh.userData.anim.has('prone') ? 'prone' : 'death', true);
     if (this.dragger && (this.dragger.dead || this.dragger.dragging !== this)) this.dragger = null;
     if (this.dragger) {
       const d = this.dragger;
@@ -691,11 +695,13 @@ export class Unit {
       }
       bloodSpray(this.x, y + 1, this.z, 26);
       bloodDecal(this.x, this.z, 1.6);
+      this.mesh.userData.anim?.stop(0);
       G.scene.remove(this.mesh);
     } else {
       // chute du corps
-      this.mesh.rotation.x = -Math.PI / 2 * (this.downed || Math.random() < 0.5 ? 1 : -1);
-      this.mesh.position.y = y + 0.25;
+      const an = this.mesh.userData.anim;
+      if (an) { an.set('death', true); an.stop(5); }
+      else { this.mesh.rotation.x = -Math.PI / 2 * (this.downed || Math.random() < 0.5 ? 1 : -1); this.mesh.position.y = y + 0.25; }
       throwBody(this.mesh, 0, 1, 0, 0, { r: 0.25, life: 30 });
       bloodDecal(this.x, this.z, 1.1);
       bloodSpray(this.x, y + 1, this.z, 8);

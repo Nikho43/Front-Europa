@@ -1,5 +1,6 @@
 // Point d'entrée : menu, création de la partie, boucle de jeu.
 import * as THREE from 'three';
+import { loadModels, updateMixers } from './gltf.js';
 import { initPost, renderPost } from './post.js';
 import { G, rand, hostile, allied } from './state.js';
 import { FACTIONS, MAP_SIZES, VILLAGES, WEATHERS, DIFFICULTY, BUILDINGS, START_MONEY, PLAYER_COLORS } from './config.js';
@@ -77,8 +78,10 @@ $('start').onclick = () => {
   L.style.display = 'block'; bar.style.width = '12%';
   $('menu').style.display = 'none';
   // deux images pour afficher l'écran avant la génération (synchrone) de la carte
-  requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
+  requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(async () => {
+    await loadModels(f => (bar.style.width = (12 + f * 23) + '%'));
     bar.style.width = '35%';
+    await new Promise(r => setTimeout(r, 30));
     startGame();
     bar.style.width = '100%';
     $('hud').style.display = 'block';
@@ -257,6 +260,7 @@ function step(dt) {
   G.buildings = G.buildings.filter(b => !b.dead);
   G.props = G.props.filter(b => !b.dead);
   updateEffects(dt);
+  updateMixers(dt);
   updateTracks();
   G.terrain.trees.update(dt);
   G.terrain.update();
