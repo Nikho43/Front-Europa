@@ -62,7 +62,10 @@ export function fire(src, t, s, mx, my, mz) {
   if (w === 'shell') {
     muzzle(mx, my, mz, 2.2); smokePuff(mx, my, mz, 1, 0.35);
     sfx('cannon', mx, mz, 0.7);
-    G.projectiles.push({ kind: 'shell', x: mx, y: my, z: mz, tx: tx + rand(-0.7, 0.7), ty, tz: tz + rand(-0.7, 0.7), t, src, s, speed: 95, life: 2, owner: src.owner });
+    // un obus de char est fait pour les blindés : contre des fantassins il rate souvent (impact à 2,5–5 m)
+    let ex = rand(-0.7, 0.7), ez = rand(-0.7, 0.7);
+    if (t && t.stats?.armor === 'inf' && Math.random() < 0.45) { const a = rand(0, Math.PI * 2), r = rand(2.5, 5); ex = Math.cos(a) * r; ez = Math.sin(a) * r; }
+    G.projectiles.push({ kind: 'shell', x: mx, y: my, z: mz, tx: tx + ex, ty, tz: tz + ez, t, src, s, speed: 95, life: 2, owner: src.owner });
     return;
   }
   if (w === 'torpedo') {

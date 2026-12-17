@@ -30,7 +30,7 @@ export const VS = {
   missile:    { inf: 0.4,  veh: 1.25, air: 0,    naval: 0.9,  sub: 0,   bld: 0.8 },
   aamissile:  { inf: 0,    veh: 0,    air: 1.5,  naval: 0,    sub: 0,   bld: 0 },
   autocannon: { inf: 1,    veh: 0.45, air: 1,    naval: 0.4,  sub: 0,   bld: 0.35 },
-  shell:      { inf: 0.8,  veh: 1,    air: 0,    naval: 0.9,  sub: 0,   bld: 1 },
+  shell:      { inf: 0.6,  veh: 1.4,  air: 0,    naval: 0.9,  sub: 0,   bld: 1 },
   artillery:  { inf: 1,    veh: 0.8,  air: 0,    naval: 0.6,  sub: 0,   bld: 1.4 },
   mlrs:       { inf: 1,    veh: 0.7,  air: 0,    naval: 0.6,  sub: 0,   bld: 1.2 },
   ballistic:  { inf: 1,    veh: 1,    air: 0,    naval: 0.8,  sub: 0,   bld: 1.6 },
