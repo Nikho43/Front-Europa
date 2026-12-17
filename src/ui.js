@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 let ov, octx, mini, mctx, miniBg;
 const keys = new Set();
 const mouse = { x: 0, y: 0, down: false, sx: 0, sy: 0, box: false, mid: false, in: false };
-let placing = null, ghost = null, lastClick = 0, soundOn = true;
+let placing = null, placeRot = 0, ghost = null, lastClick = 0, soundOn = true;
 const groups = {};
 let rallyMarker;
 
@@ -72,7 +72,7 @@ export function initUI() {
   window.addEventListener('pointerup', onUp);
   cv.addEventListener('pointermove', e => { mouse.in = true; mouse.x = e.clientX; mouse.y = e.clientY; });
   cv.addEventListener('pointerleave', () => (mouse.in = false));
-  cv.addEventListener('wheel', e => { e.preventDefault(); G.camZoom = clamp(G.camZoom * (1 + Math.sign(e.deltaY) * 0.12), 22, 230); }, { passive: false });
+  cv.addEventListener('wheel', e => { e.preventDefault(); if (placing) { rotatePlace(Math.sign(e.deltaY) || 1); return; } G.camZoom = clamp(G.camZoom * (1 + Math.sign(e.deltaY) * 0.12), 22, 230); }, { passive: false });
   window.addEventListener('keydown', onKey);
   window.addEventListener('keyup', e => keys.delete(e.code));
   window.addEventListener('blur', () => keys.clear());
@@ -111,7 +111,7 @@ export function updateCamera(dt) {
   if (keys.has('ArrowDown') || keys.has('KeyS')) mz += 1;
   if (keys.has('ArrowLeft') || keys.has('KeyA') || keys.has('KeyQ')) mx -= 1;
   if (keys.has('ArrowRight') || keys.has('KeyD')) mx += 1;
-  if (mouse.in && !mouse.down && !mouse.mid) {
+  if (mouse.in && !mouse.down && !mouse.mid && !mouse.r) {
     if (mouse.x < 8) mx -= 1; if (mouse.x > innerWidth - 8) mx += 1;
     if (mouse.y < 8) mz -= 1; if (mouse.y > innerHeight - 8) mz += 1;
   }
@@ -183,8 +183,8 @@ function pick(sx, sy) {
 function onDown(e) {
   mouse.x = e.clientX; mouse.y = e.clientY;
   if (G.over) return;
-  if (e.button === 1) { mouse.mid = true; mouse.sx = e.clientX; e.preventDefault(); return; }
-  if (e.button === 2) { if (armed) { armed = null; infoT = 0; return; } if (targeting) { targeting = null; return; } rightClick(e); return; }
+  if (e.button === 1) { mouse.mid = true; mouse.mx = e.clientX; e.preventDefault(); return; }
+  if (e.button === 2) { if (armed) { armed = null; infoT = 0; return; } if (targeting) { targeting = null; return; } mouse.r = { sx: e.clientX, sy: e.clientY, lx: e.clientX, ly: e.clientY, drag: false }; return; }
   if (e.button !== 0) return;
   if (targeting) {
     const g = groundAt(e.clientX, e.clientY);
@@ -201,12 +201,21 @@ function onDown(e) {
   mouse.down = true; mouse.sx = e.clientX; mouse.sy = e.clientY; mouse.box = false;
 }
 function onMove(e) {
-  if (mouse.mid) { G.camAngle -= (e.clientX - mouse.x) * 0.008; }
+  if (mouse.mid) { G.camAngle -= (e.clientX - mouse.mx) * 0.008; mouse.mx = e.clientX; rotTarget = null; }
+  if (mouse.r) {   // clic droit maintenu : on attrape la carte et on la fait glisser
+    if (!mouse.r.drag && Math.hypot(e.clientX - mouse.r.sx, e.clientY - mouse.r.sy) > 6) mouse.r.drag = true;
+    if (mouse.r.drag) {
+      const a = groundAt(mouse.r.lx, mouse.r.ly), b = groundAt(e.clientX, e.clientY), T = G.terrain;
+      mouse.r.lx = e.clientX; mouse.r.ly = e.clientY;
+      if (a && b) { G.camTarget.x = clamp(G.camTarget.x + a.x - b.x, -T.half + 10, T.half - 10); G.camTarget.z = clamp(G.camTarget.z + a.z - b.z, -T.half + 10, T.half - 10); }
+    }
+  }
   mouse.x = e.clientX; mouse.y = e.clientY;
   if (mouse.down && Math.hypot(mouse.x - mouse.sx, mouse.y - mouse.sy) > 6) mouse.box = true;
 }
 function onUp(e) {
   if (e.button === 1) { mouse.mid = false; return; }
+  if (e.button === 2) { const r = mouse.r; mouse.r = null; if (r && !r.drag && !G.over) rightClick(e); return; }
   if (e.button !== 0 || !mouse.down) return;
   mouse.down = false;
   if (G.over) return;
@@ -332,7 +341,7 @@ function onKey(e) {
   if (e.code === 'KeyP') action('patrol');
   if (e.code === 'KeyG') action('hold');
   if (e.code === 'KeyA' && e.shiftKey) action('amove');
-  if (e.code === 'KeyR') action('repair');
+  if (e.code === 'KeyR') { if (placing) rotatePlace(1); else action('repair'); }
   if (e.code === 'Delete') action('sell');
   if (e.code === 'KeyT') toggleTech();
   if (e.code === 'KeyH') { const hq = G.buildings.find(b => b.owner === G.me && b.type === 'hq') || G.buildings.find(b => b.owner === G.me); if (hq) centerOn(hq.x, hq.z); }
@@ -348,12 +357,16 @@ function startPlace(type) {
   if (req) { log(`Nécessite : ${req}`); uiSound('error'); return; }
   targeting = null;
   cancelPlace();
-  placing = type;
+  placing = type; placeRot = 0;
   ghost = new G.THREE.Mesh(new G.THREE.BoxGeometry(st.w, st.h, st.d), new G.THREE.MeshBasicMaterial({ color: 0x50ff50, transparent: true, opacity: 0.35, depthWrite: false }));
+  const face = new G.THREE.Mesh(new G.THREE.BoxGeometry(Math.min(4, st.w * 0.4), 0.4, 2.4), new G.THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }));
+  face.position.set(0, -st.h / 2 + 0.3, st.d / 2 + 1.2); ghost.add(face);   // repère de la façade (sortie des unités)
   G.scene.add(ghost);
+  if (!st.shore && !st.onOil) log('Molette ou R : tourner le bâtiment avant de valider');
   if (st.onOil) log('Pose le derrick sur une tache de pétrole');
   if (st.shore) log('Pose le chantier naval au bord d\'une eau profonde');
 }
+function rotatePlace(dir) { const st = BUILDINGS[placing]; if (!st || st.shore || st.onOil) return; placeRot = (placeRot + (dir > 0 ? 1 : 3)) & 3; if (ghost) ghost.rotation.y = placeRot * Math.PI / 2; uiSound('click'); }
 function cancelPlace() { placing = null; if (ghost) { G.scene.remove(ghost); ghost = null; } refreshSidebar(); }
 function ghostPos() {
   const g = groundAt(mouse.x, mouse.y); if (!g) return null;
@@ -363,7 +376,7 @@ function ghostPos() {
 }
 function tryPlace() {
   const p = ghostPos(); if (!p) return;
-  const b = placeBuilding(G.me, placing, p[0], p[1]);
+  const b = placeBuilding(G.me, placing, p[0], p[1], placeRot);
   if (b) { uiSound('click'); cancelPlace(); }
   else { const st = BUILDINGS[placing]; log(st.onOil ? 'Il faut une tache de pétrole libre près de ta base' : st.shore ? 'Il faut une rive d\'eau profonde près de ta base' : 'Emplacement impossible : trop loin de ta base ou occupé'); uiSound('error'); }
 }
@@ -732,7 +745,7 @@ export function updateUI(dt) {
     if (p) {
       const st = BUILDINGS[placing];
       ghost.position.set(p[0], G.terrain.height(p[0], p[1]) + st.h / 2, p[1]);
-      ghost.material.color.setHex(canPlace(G.me, placing, p[0], p[1]) && P.money >= st.cost ? 0x50ff50 : 0xff4040);
+      ghost.material.color.setHex(canPlace(G.me, placing, p[0], p[1], placeRot) && P.money >= st.cost ? 0x50ff50 : 0xff4040);
     }
   }
   for (let i = flashes.length - 1; i >= 0; i--) {

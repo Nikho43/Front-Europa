@@ -42,7 +42,7 @@ export function snapshot() {
     cam: { x: r1(G.camTarget.x), z: r1(G.camTarget.z), zoom: r1(G.camZoom), a: +G.camAngle.toFixed(3) },
     players: G.players.map(P => ({ money: Math.round(P.money), tech: [...P.tech], cd: P.cd, cp: P.cp, alive: P.alive, blackoutT: P.blackoutT, ai: P.ai ? JSON.parse(JSON.stringify(P.ai)) : null })),
     units: G.units.filter(u => !u.dead).map(snapUnit),
-    buildings: G.buildings.filter(b => !b.dead).map(b => ({ t: b.type, o: b.owner, x: r1(b.x), z: r1(b.z), hp: r1(b.hp), p: +b.progress.toFixed(3), q: b.queue.slice(), pr: +(b.prod || 0).toFixed(2), r: b.rally, ch: b.charge ? +b.charge.toFixed(3) : 0, s: b.seen ? 1 : 0 })),
+    buildings: G.buildings.filter(b => !b.dead).map(b => ({ t: b.type, o: b.owner, x: r1(b.x), z: r1(b.z), hp: r1(b.hp), p: +b.progress.toFixed(3), q: b.queue.slice(), pr: +(b.prod || 0).toFixed(2), r: b.rally, ch: b.charge ? +b.charge.toFixed(3) : 0, s: b.seen ? 1 : 0, ro: b.rot || 0 })),
     props: G.props.filter(p => !p.dead).map(p => [p.pid, Math.round(p.hp), p.owner, p.seen ? 1 : 0]),
     fow: packBits(FOW.explored),
   };
@@ -69,7 +69,7 @@ export function restore(S, { Unit, Building }) {
   G.props = G.props.filter(p => !p.dead);
   for (const d of S.buildings) {
     if (!G.players[d.o]) continue;
-    const b = new Building(d.o, d.t, d.x, d.z, d.p >= 1);
+    const b = new Building(d.o, d.t, d.x, d.z, d.p >= 1, d.ro || 0);
     b.progress = d.p; if (d.p < 1) b.setBuildScale();
     b.queue = d.q || []; b.prod = d.pr || 0; if (d.r) b.rally = d.r; b.charge = d.ch || 0; b.seen = !!d.s;
     if (d.hp < b.maxHp - 1) { b.hp = d.hp; if (d.p >= 1) b.takeDamage(0, null, 'shell'); } else b.hp = d.p >= 1 ? b.maxHp : d.hp;

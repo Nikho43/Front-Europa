@@ -4,6 +4,7 @@ import { BUILDINGS, UNITS, CAP_OF, PROPS, VS, unitStats } from './config.js';
 import { realUnit, realSoldier } from './gltf.js';
 import { makeSoldier, makeVehicle, makeHeli, makeJet, makeDrone, makeShip, makeStructure, makeRing, mat } from './models.js';
 import { requestPath } from './pathfinding.js';
+import { blastDecor } from './decor.js';
 import { fire, splashDamage, intercept, JAMMABLE } from './combat.js';
 import { explosion, throwBody, bloodDecal, bloodSpray, addEmitter, smokePuff, dust, fireBurst, addTrack, waterSplash } from './effects.js';
 import { sfx } from './audio.js';
@@ -505,11 +506,11 @@ export class Unit {
     }
     let px, pz;
     if (this.rtb && this.home) {
-      px = this.home.x - this.home.w / 2 + 4; pz = this.home.z + 3.5;
+      [px, pz] = this.home.loc(-this.home.lw / 2 + 4, 3.5);
       if (Math.hypot(px - this.x, pz - this.z) < 9) {
         this.landed = true; this.rtb = false; this.rearmT = 10; this.path = []; this.target = null;
         const slot = G.units.filter(u => u.landed && u.home === this.home).length;
-        this.x = this.home.x - this.home.w / 2 + 5 + slot * 5; this.z = this.home.z + 3.5; this.heading = Math.PI / 2; this.tilt = 0; this.bank = 0;
+        [this.x, this.z] = this.home.loc(-this.home.lw / 2 + 5 + slot * 5, 3.5); this.heading = Math.PI / 2 + this.home.rot * Math.PI / 2; this.tilt = 0; this.bank = 0;
         this.y = T.groundY(this.x, this.z) + 1.4; this.place(); return;
       }
     } else if (this.target) { px = this.target.x; pz = this.target.z; }
@@ -721,8 +722,9 @@ export class Unit {
 
 // ===================== BÂTIMENTS =====================
 export class Building {
-  constructor(owner, type, x, z, built = true) {
+  constructor(owner, type, x, z, built = true, rot = 0) {
     const st = BUILDINGS[type] || PROPS[type];
+    this.rot = st.shore || st.onOil ? 0 : (rot & 3);   // orientation par quarts de tour, choisie à la pose
     this.id = G.nextId++; this.owner = owner; this.type = type; this.isBuilding = true; this.stats = st;
     this.x = x; this.z = z;
     this.maxHp = st.hp; this.hp = built ? st.hp : st.hp * 0.1;
@@ -731,7 +733,7 @@ export class Building {
     this.cd = 0; this.turretA = 0; this.target = null; this.scan = 0;
     this.charge = 0; this.cpT = 0; this.det = 0;
     this.buildMesh();
-    this.rally = [x, z + this.d / 2 + 7];
+    this.rally = this.loc(0, this.ld / 2 + 7);
     const T = G.terrain;
     if (!st.mines) T.mark(x, z, this.w, this.d, 1);
     if (!st.mines && owner >= 0 && !built) this.evict();
@@ -781,13 +783,27 @@ export class Building {
       const n = T.nearestNav(x, z, 40);
       if (n) S.group.rotation.y = Math.atan2(n[0] - x, n[1] - z);
     }
+    if (this.rot) { S.group.rotation.y = this.rot * Math.PI / 2; if (this.rot & 1) [this.w, this.d] = [this.d, this.w]; }
+    // terrain en pente : on nivelle sous l'emprise (déblai et remblai) pour que rien ne finisse sous terre, et on dégage arbres et petits décors
+    if (!st.mines && !st.obstacle && !st.shore) {
+      const hs = [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0], [0, -1], [0, 1], [-1, 0], [1, 0]].map(([a, b]) => T.height(x + a * this.w / 2, z + b * this.d / 2));
+      this.y = Math.max((Math.min(...hs) + Math.max(...hs)) / 2, T.waterLevel + 0.3);
+      T.flatten(x, z, this.w + 1.5, this.d + 1.5, this.y);
+      T.trees.clear(x, z, this.w + 2, this.d + 2);
+      if (this.owner >= 0) blastDecor(x, z, Math.max(this.w, this.d) / 2 + 1);
+      S.group.position.y = this.y;
+    }
     this.ring = makeRing(Math.max(this.w, this.d) * 0.75, 0x5dff6a); this.ring.visible = false; this.ring.position.y = 0.2;
     S.group.add(this.ring);
     G.scene.add(S.group);
-    if (S.info.smoke) this.emitters = S.info.smoke.map(([sx, sy, sz]) => { const e = { x: x + sx, y: this.y + sy, z: z + sz, life: 1e9, kind: 'smoke', s: 1.6, acc: 0 }; addEmitter(e.x, e.y, e.z, 1e9, 'smoke', 1.6); return e; });
+    if (S.info.smoke) this.emitters = S.info.smoke.map(([lx, sy, lz]) => { const [ex, ez] = this.loc(lx, lz); const e = { x: ex, y: this.y + sy, z: ez, life: 1e9, kind: 'smoke', s: 1.6, acc: 0 }; addEmitter(e.x, e.y, e.z, 1e9, 'smoke', 1.6); return e; });
     this.setBuildScale();
   }
   get name() { return this.stats.name; }
+  // dimensions et repère propres au bâtiment (avant rotation) : la façade est du côté +Z local
+  get lw() { return this.rot & 1 ? this.d : this.w; }
+  get ld() { return this.rot & 1 ? this.w : this.d; }
+  loc(lx, lz) { const a = this.rot * Math.PI / 2, c = Math.cos(a), n = Math.sin(a); return [this.x + lx * c + lz * n, this.z - lx * n + lz * c]; }
   setBuildScale() { this.parts.group.scale.y = 0.08 + 0.92 * this.progress; }
 
   // Capture par un sapeur : le bâtiment change de camp (et de couleurs)
@@ -824,15 +840,15 @@ export class Building {
   }
   spawnUnit(kind) {
     const P = G.players[this.owner], st = unitStats(kind, P.faction, P), T = G.terrain;
-    let x = this.x + rand(-1.5, 1.5), z = this.z + this.d / 2 + 2.2;
+    let [x, z] = this.loc(rand(-1.5, 1.5), this.ld / 2 + 2.2);
     if (st.naval) {
       const n = T.nearestNav(this.x, this.z, 45);
       if (!n) { P.money += st.cost; say(this.owner, 'Pas d\'eau profonde près du chantier naval'); return null; }
       [x, z] = n;
-    } else if (st.plane) { x = this.x - this.w / 2 + 3; z = this.z + 3.5; }
+    } else if (st.plane) { [x, z] = this.loc(-this.lw / 2 + 3, 3.5); }
     else if (st.armor === 'air') { x = this.x; z = this.z; }
     const u = new Unit(this.owner, kind, x, z);
-    u.heading = st.plane ? Math.PI / 2 : 0;
+    u.heading = (st.plane ? Math.PI / 2 : 0) + this.rot * Math.PI / 2;
     if (st.plane) { u.home = this; u.y = T.groundY(x, z) + 3; }
     const [rx, rz] = this.rally;
     u.moveTo(rx + rand(-3, 3), rz + rand(-3, 3));
@@ -891,7 +907,7 @@ export class Building {
     }
     if (!this.target) return;
     const want = Math.atan2(this.target.x - this.x, this.target.z - this.z);
-    if (top) { this.turretA += clamp(angDiff(this.turretA, want), -dt * 2.5, dt * 2.5); top.rotation.y = this.turretA; }
+    if (top) { this.turretA += clamp(angDiff(this.turretA, want), -dt * 2.5, dt * 2.5); top.rotation.y = this.turretA - this.rot * Math.PI / 2; }
     else this.turretA = want;
     if (Math.abs(angDiff(this.turretA, want)) < 0.1 && this.cd <= 0) {
       this.cd = s.cd;

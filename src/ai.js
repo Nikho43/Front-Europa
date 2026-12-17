@@ -34,8 +34,10 @@ export function unitReq(owner, kind) {
   return null;
 }
 
-export function canPlace(owner, type, x, z) {
-  const st = BUILDINGS[type], T = G.terrain;
+export function canPlace(owner, type, x, z, rot = 0) {
+  const T = G.terrain;
+  let st = BUILDINGS[type];
+  if (rot & 1 && !st.shore && !st.onOil) st = { ...st, w: st.d, d: st.w };
   const pad = st.obstacle || st.mines ? 0 : 2;
   if (!T.areaFree(x, z, st.w + pad, st.d + pad)) return false;
   if (st.onOil && !G.oil.find(o => !o.taken && Math.hypot(o.x - x, o.z - z) < 3.5)) return false;
@@ -44,12 +46,12 @@ export function canPlace(owner, type, x, z) {
     || G.units.some(u => u.owner === owner && u.stats.buildAnchor && !u.dead && Math.hypot(u.x - x, u.z - z) < u.stats.buildAnchor);
 }
 
-export function placeBuilding(owner, type, x, z) {
+export function placeBuilding(owner, type, x, z, rot = 0) {
   const P = G.players[owner], st = BUILDINGS[type];
   if (st.onOil) { const o = G.oil.find(o => !o.taken && Math.hypot(o.x - x, o.z - z) < 3.5); if (o) { x = o.x; z = o.z; } }
-  if (P.money < st.cost || buildReq(owner, type) || !canPlace(owner, type, x, z)) return null;
+  if (P.money < st.cost || buildReq(owner, type) || !canPlace(owner, type, x, z, rot)) return null;
   P.money -= st.cost;
-  return new Building(owner, type, x, z, false);
+  return new Building(owner, type, x, z, false, rot);
 }
 
 function nearestFoeBase(me, from) {

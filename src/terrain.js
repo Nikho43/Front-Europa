@@ -177,6 +177,20 @@ export function createTerrain(size, groundType, seed, extraVillages = 0, nBases 
       const k = this.cellIdx(x, z); return this.deck[k] ? Math.max(h, this.deck[k]) : h;
     },
     inside(x, z, m = 4) { return Math.abs(x) < half - m && Math.abs(z) < half - m; },
+    // nivelle le sol à la hauteur y sous un rectangle, avec un talus de m unités autour
+    flatten(x, z, w, d, y, m = 4) {
+      const i0 = Math.max(0, Math.floor((x - w / 2 - m + half) / step)), i1 = Math.min(res, Math.ceil((x + w / 2 + m + half) / step));
+      const j0 = Math.max(0, Math.floor((z - d / 2 - m + half) / step)), j1 = Math.min(res, Math.ceil((z + d / 2 + m + half) / step));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const k = j * vpr + i, vx = -half + i * step, vz = -half + j * step;
+        const o = Math.max(Math.abs(vx - x) - w / 2, Math.abs(vz - z) - d / 2, 0);
+        if (o >= m) continue;
+        let t = 1 - o / m; t = t * t * (3 - 2 * t);
+        H[k] = H[k] * (1 - t) + y * t; pos.setY(k, H[k]);
+      }
+      this.dirty = true; this.dj0 = Math.min(this.dj0, j0); this.dj1 = Math.max(this.dj1, j1);
+      if (this.trees) this.trees.reseat(x, z, Math.max(w, d) / 2 + m + 2);
+    },
     crater(x, z, r, depth) {
       const i0 = Math.max(0, Math.floor((x - r * 1.4 + half) / step)), i1 = Math.min(res, Math.ceil((x + r * 1.4 + half) / step));
       const j0 = Math.max(0, Math.floor((z - r * 1.4 + half) / step)), j1 = Math.min(res, Math.ceil((z + r * 1.4 + half) / step));
@@ -384,6 +398,17 @@ function createForest(T, N, pal, groundType) {
           t.fallT = rand(1.35, 1.55); falling.add(t);
         }
       }
+    },
+    clear(x, z, w, d) {    // un chantier fait disparaître les arbres de l'emprise
+      let n = 0;
+      for (const t of near(x, z, Math.max(w, d))) if (!t.gone && Math.abs(t.x - x) < w / 2 && Math.abs(t.z - z) < d / 2) { t.gone = true; t.s = 0; t.fallT = -1; falling.delete(t); setM(t); n++; }
+      if (n) for (const m of [trunks, pm, lm]) m.instanceMatrix.needsUpdate = true;
+      return n;
+    },
+    reseat(x, z, r) {      // recale les arbres proches après une modification du relief
+      let n = 0;
+      for (const t of near(x, z, r)) if (!t.gone && t.fallT === 0) { setM(t); n++; }
+      if (n) for (const m of [trunks, pm, lm]) m.instanceMatrix.needsUpdate = true;
     },
     crush(x, z, r) {      // un char écrase les arbres
       for (const t of near(x, z, r)) if (t.fallT === 0 && Math.abs(t.x - x) < r && Math.abs(t.z - z) < r && Math.hypot(t.x - x, t.z - z) < r) {
