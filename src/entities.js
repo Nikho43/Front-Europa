@@ -173,7 +173,12 @@ export class Unit {
   }
 
   update(dt) {
-    if (this.downed) { this.updateDowned(dt); return; }
+    if (this.evictTo) {   // sort de l'emprise d'un chantier, sans tenir compte des cases bloquées
+      const [ex, ez] = this.evictTo, dx = ex - this.x, dz = ez - this.z, d = Math.hypot(dx, dz), st = Math.max(6, this.stats.speed * 1.5) * dt;
+      if (d <= st || this.plane) { this.x = ex; this.z = ez; this.evictTo = null; if (this.path.length || this.dest) { const q = this.dest; this.path = []; if (q && !this.downed) this.setPath(q[0], q[1]); } }
+      else { this.x += dx / d * st; this.z += dz / d * st; if (!this.downed) { this.heading = Math.atan2(dx, dz); this.moving = true; } }
+      this.place(); if (this.evictTo) return;
+    }
     if (this.plane) { this.updatePlane(dt); return; }
     if (this.dropY > 0) {   // parachutiste en descente
       this.dropY -= dt * 5;
@@ -724,8 +729,23 @@ export class Building {
     this.rally = [x, z + this.d / 2 + 7];
     const T = G.terrain;
     if (!st.mines) T.mark(x, z, this.w, this.d, 1);
+    if (!st.mines && owner >= 0 && !built) this.evict();
     if (type === 'derrick') { const o = G.oil.find(o => Math.hypot(o.x - x, o.z - z) < 4); if (o) { o.taken = this; this.oil = o; } }
     if (owner >= 0) G.buildings.push(this); else G.props.push(this);
+  }
+  // les unités au sol présentes sur l'emprise s'écartent avant le chantier
+  evict() {
+    const T = G.terrain, hw = this.w / 2 + 2.5, hd = this.d / 2 + 2.5;
+    for (const u of G.units) {
+      if (u.air || u.naval || u.dead || Math.abs(u.x - this.x) > hw - 1 || Math.abs(u.z - this.z) > hd - 1) continue;
+      // sortie par le côté le plus proche, sinon un autre
+      const dx = u.x - this.x, dz = u.z - this.z;
+      const c = [[Math.sign(dx || 1) * (hw + u.stats.radius), dz, hw - Math.abs(dx)], [dx, Math.sign(dz || 1) * (hd + u.stats.radius), hd - Math.abs(dz)],
+        [-Math.sign(dx || 1) * (hw + u.stats.radius), dz, hw + Math.abs(dx)], [dx, -Math.sign(dz || 1) * (hd + u.stats.radius), hd + Math.abs(dz)]].sort((p, q) => p[2] - q[2]);
+      const out = c.find(([ox, oz]) => T.walkable(...T.cellOf(this.x + ox, this.z + oz)));
+      if (!out) continue;
+      u.evictTo = [this.x + out[0], this.z + out[1]];
+    }
   }
   buildMesh() {
     const st = this.stats, type = this.type, T = G.terrain;
