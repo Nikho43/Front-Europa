@@ -203,7 +203,7 @@ export const PROPS = {
   plant: { name: 'Usine désaffectée', hp: 2200, w: 24, d: 14, h: 9 },
 };
 
-export const DIFFICULTY = { easy: 0.5, normal: 1, hard: 1.45 };
+export const DIFFICULTY = { easy: 0.35, normal: 1, hard: 1.45 };
 
 export function unitStats(kind, faction, P) {
   const base = UNITS[kind], F = FACTIONS[faction];

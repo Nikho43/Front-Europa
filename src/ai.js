@@ -14,10 +14,10 @@ const WEIGHTS = {
 
 export function initAI(P) {
   const d = G.opts.difficulty;
-  // facile : réfléchit 2,5× moins souvent, première vague après ~10 min, vagues petites et espacées
-  P.ai = { t: rand(0, 1), step: 0, think: { easy: 2.5, normal: 1, hard: 0.8 }[d],
-    wave: { easy: 6, normal: 10, hard: 8 }[d], waveInc: d === 'easy' ? 1 : 2, waveMax: d === 'easy' ? 14 : 30,
-    waveT: { easy: 600, normal: 240, hard: 150 }[d] + rand(0, 30), gap: { easy: 240, normal: 70, hard: 50 }[d], fleetT: 60 };
+  // facile : réfléchit 4× moins souvent, première vague après ~20 min, vagues petites et espacées
+  P.ai = { t: rand(0, 1), step: 0, think: { easy: 4, normal: 1, hard: 0.8 }[d],
+    wave: { easy: 5, normal: 10, hard: 8 }[d], waveInc: d === 'easy' ? 1 : 2, waveMax: d === 'easy' ? 12 : 30,
+    waveT: { easy: 1200, normal: 240, hard: 150 }[d] + rand(0, 30), gap: { easy: 360, normal: 70, hard: 50 }[d], fleetT: 60 };
 }
 
 export const hasBuilt = (owner, type) => G.buildings.some(b => b.owner === owner && b.type === type && b.progress >= 1 && !b.dead);
