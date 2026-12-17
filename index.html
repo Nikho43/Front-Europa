@@ -135,7 +135,7 @@ label.tg input{width:20px;height:20px;accent-color:var(--acc)}
 #help b{color:#ddd6c2}
 @media (max-width:700px){#side{width:170px}#top{right:170px;font-size:15px}#mini{width:130px;height:130px}#rot-r{left:110px}#rot-n{left:115px;bottom:110px}#log{left:150px}}
 </style>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head>
 <body>
 <div id="menu">
@@ -179,6 +179,8 @@ label.tg input{width:20px;height:20px;accent-color:var(--acc)}
       <div class="row" id="o-weather"></div>
       <h3>Difficulté de l'IA</h3>
       <div class="row" id="o-difficulty"></div>
+      <h3>Graphismes</h3>
+      <div class="row" id="o-gfx"></div>
       <h3>Contenu</h3>
       <label class="tg"><input type="checkbox" id="o-gore" checked> Sang et démembrement</label>
       <label class="tg"><input type="checkbox" id="o-fow" checked> Brouillard de guerre</label>

@@ -132,7 +132,24 @@ export function createTerrain(size, groundType, seed, extraVillages = 0, nBases 
     baseCol.set(c, k * 3); col.set(c, k * 3);
   }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const mat = patchMaterial(new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  // détail du sol : texture procédurale (brins, cailloux, mottes) à deux échelles pour casser l'aspect uni
+  const detail = groundDetailTexture(THREE);
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.detailTex = { value: detail };
+    sh.fragmentShader = 'uniform sampler2D detailTex;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      {
+        vec2 wp = vFowXZ;
+        float d1 = texture2D(detailTex, wp / 7.0).r;
+        float d2 = texture2D(detailTex, wp / 31.0 + 0.37).g;
+        float d3 = texture2D(detailTex, wp / 173.0 + 0.71).b;
+        float k = (d1 - 0.5) * 0.7 + (d2 - 0.5) * 0.55 + (d3 - 0.5) * 0.6;
+        diffuseColor.rgb *= 1.0 + k;
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.92, 1.0, 0.86), smoothstep(0.55, 0.8, d2) * 0.5);
+      }`);
+  };
+  patchMaterial(mat);
+  mat.customProgramCacheKey = () => 'terrain-fow';
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   G.scene.add(mesh);
@@ -384,4 +401,43 @@ function createForest(T, N, pal, groundType) {
     },
     refreshHeights() { /* les arbres suivent le sol après cratère */ },
   };
+}
+
+// texture de détail répétable : R = fin (brins, gravier), G = moyen (mottes, touffes), B = large (taches)
+function groundDetailTexture(THREE) {
+  const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const c = cv.getContext('2d'), img = c.createImageData(S, S), d = img.data;
+  const rnd = (() => { let a = 1234567; return () => ((a = (a * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff); })();
+  // bruit de valeur périodique
+  const vnoise = (period, seed) => {
+    const g = []; for (let k = 0; k < period * period; k++) g.push(rnd());
+    return (x, y) => {
+      const fx = x / S * period, fy = y / S * period, i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j;
+      const at = (a, b) => g[((b % period) + period) % period * period + ((a % period) + period) % period];
+      const su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v);
+      return (at(i, j) * (1 - su) + at(i + 1, j) * su) * (1 - sv) + (at(i, j + 1) * (1 - su) + at(i + 1, j + 1) * su) * sv;
+    };
+  };
+  const n32 = vnoise(32, 1), n64 = vnoise(64, 2), n8 = vnoise(8, 3), n16 = vnoise(16, 4), n4 = vnoise(4, 5), n6 = vnoise(6, 6);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const k = (y * S + x) * 4;
+    const fine = 0.55 * n64(x, y) + 0.45 * rnd();
+    d[k] = 255 * Math.min(1, Math.max(0, fine));
+    d[k + 1] = 255 * (0.65 * n16(x, y) + 0.35 * n32(x, y));
+    d[k + 2] = 255 * (0.6 * n4(x, y) + 0.4 * n8(x, y)) * 0.7 + 255 * 0.3 * n6(x, y);
+    d[k + 3] = 255;
+  }
+  c.putImageData(img, 0, 0);
+  // brins et cailloux sombres/clairs, dessinés avec répétition sur les bords
+  for (let n = 0; n < 1400; n++) {
+    const x = rnd() * S, y = rnd() * S, a = rnd() * Math.PI, l = 1 + rnd() * 3, v = rnd() < 0.6 ? 40 : 215;
+    c.strokeStyle = `rgba(${v},${v},${v},0.35)`; c.lineWidth = 0.7;
+    for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) {
+      c.beginPath(); c.moveTo(x + ox, y + oy); c.lineTo(x + ox + Math.cos(a) * l, y + oy - Math.sin(a) * l); c.stroke();
+    }
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace;
+  t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter;
+  return t;
 }

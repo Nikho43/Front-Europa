@@ -1,5 +1,6 @@
 // Point d'entrée : menu, création de la partie, boucle de jeu.
 import * as THREE from 'three';
+import { initPost, renderPost } from './post.js';
 import { G, rand, hostile, allied } from './state.js';
 import { FACTIONS, MAP_SIZES, VILLAGES, WEATHERS, DIFFICULTY, BUILDINGS, START_MONEY, PLAYER_COLORS } from './config.js';
 import { initFow, updateFow } from './fow.js';
@@ -24,6 +25,7 @@ const choices = {
   size: [['small', 'Petite'], ['medium', 'Moyenne'], ['large', 'Grande (1,6 km)']],
   weather: Object.entries(WEATHERS).map(([k, w]) => [k, w.name]),
   difficulty: [['easy', 'Facile'], ['normal', 'Normale'], ['hard', 'Difficile']],
+  gfx: [['low', 'Rapide'], ['std', 'Standard'], ['high', 'Élevés (ombrage, anticrénelage)']],
 };
 for (const [key, list] of Object.entries(choices)) {
   const box = $('o-' + key);
@@ -99,6 +101,7 @@ function startGame() {
   scene.fog = new THREE.FogExp2(W.fog, W.fogDensity);
   const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.5, 2400);
   Object.assign(G, { renderer, scene, camera });
+  initPost(renderer, scene, camera, G.opts.gfx || 'std');
 
   scene.add(new THREE.HemisphereLight(0xb4b9bd, 0x3a352d, W.amb));
   const sun = new THREE.DirectionalLight(W.sunColor, W.sun);
@@ -221,7 +224,7 @@ function loop(now) {
   if (sc.right !== sh) { sc.left = sc.bottom = -sh; sc.right = sc.top = sh; sc.far = 400; sc.updateProjectionMatrix(); }
   updateFow(dt);
   updateUI(dt);
-  G.renderer.render(G.scene, G.camera);
+  renderPost(dt);
 }
 
 let auraT = 0, rescueT = 0, aiPowT = 0;
