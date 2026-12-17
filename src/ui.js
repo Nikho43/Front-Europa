@@ -84,6 +84,7 @@ export function initUI() {
   $('rot-n').onclick = () => { rotTarget = Math.round(G.camAngle / (Math.PI * 2)) * Math.PI * 2; };
   $('b-tech').onclick = () => toggleTech();
   $('info').addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) action(b.dataset.act); });
+  $('info').addEventListener('click', e => { const c = e.target.closest('[data-kind]'); if (c) { for (const u of [...G.selection]) if (u.kind !== c.dataset.kind) unselect(u); infoT = 0; } });
   $('tech-close').onclick = () => toggleTech(false);
   buildSidebar();
   buildTech();
@@ -324,6 +325,7 @@ function onKey(e) {
   if (e.code === 'KeyN') rotTarget = Math.round(G.camAngle / (Math.PI * 2)) * Math.PI * 2;
   if (e.code === 'KeyX') action('stop');
   if (e.code === 'KeyU') action('unload');
+  const fk = /^F([1-8])$/.exec(e.code); if (fk) { const b = $('powers').children[fk[1] - 1]; if (b) { e.preventDefault(); b.click(); } }
   if (e.code === 'KeyP') action('patrol');
   if (e.code === 'KeyG') action('hold');
   if (e.code === 'KeyA' && e.shiftKey) action('amove');
@@ -375,12 +377,20 @@ function mkTabs(id, tabs) {
     el.appendChild(b);
   }
 }
-function syncTabs() { for (const b of document.querySelectorAll('#build-tabs button, #prod-tabs button')) { b.classList.toggle('on', b.dataset.k === activeTab); b.setAttribute('aria-selected', b.dataset.k === activeTab); } }
+function setMode(m) {
+  $('side').className = m; $('mt-b').classList.toggle('on', m === 'mb'); $('mt-u').classList.toggle('on', m === 'mu');
+  const row = $(m === 'mb' ? 'build-tabs' : 'prod-tabs');
+  if (![...row.children].some(b => b.dataset.k === activeTab)) { activeTab = row.firstElementChild.dataset.k; }
+  syncTabs(); refreshSidebar();
+}
+function syncTabs() { for (const b of document.querySelectorAll('#build-tabs button, #prod-tabs button')) { b.classList.toggle('on', b.dataset.k === activeTab); b.setAttribute('aria-selected', b.dataset.k === activeTab); }  const on = document.querySelector('#side .tabs button.on'); $('sect-t').textContent = on ? on.textContent : ''; }
 function buildSidebar() {
   const P = G.players[G.me];
   mkTabs('build-tabs', BUILD_CATS);
   mkTabs('prod-tabs', CATS);
-  syncTabs();
+  $('mt-b').onclick = () => setMode('mb'); $('mt-u').onclick = () => setMode('mu');
+  $('bacts').addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) action(b.dataset.act); });
+  setMode([...$('build-tabs').children].some(b => b.dataset.k === activeTab) ? 'mb' : 'mu');
   const mk = (parent, key, label, cost, tab, onL, onR, tip) => {
     const b = document.createElement('button'); b.className = 'it';
     b.innerHTML = `<svg viewBox="0 0 34 22">${iconOf(key)}</svg><span class="lb"></span><span class="cost">$${cost}</span><span class="q" hidden></span><span class="pg"></span>`;
@@ -440,7 +450,8 @@ export function refreshSidebar() {
 function refreshInfo() {
   const sel = [...G.selection].filter(s => !s.dead);
   const el = $('info');
-  if (!sel.length) { lastInfo = ''; el.innerHTML = '<span class="sm">Rien de sélectionné. Clique sur une unité ou trace un cadre.</span>'; return; }
+  for (const b of $('bacts').children) b.disabled = !sel.some(x => x.isBuilding && x.owner === G.me && (b.dataset.act !== 'sell' || x.type !== 'hq'));
+  if (!sel.length) { lastInfo = ''; el.innerHTML = '<div class="empty">Rien de sélectionné. Clique sur une unité ou trace un cadre.</div>'; return; }
   const acts = [];
   let html = '';
   const transports = sel.filter(s => s.isUnit && s.owner === G.me && s.cargo?.length);
@@ -476,7 +487,13 @@ function refreshInfo() {
   }
   if (myB.length && !myB.some(b => b.type === 'hq')) acts.push(['repair', myB.some(b => b.repairing) ? 'Réparation…' : 'Réparer', 'R', myB.some(b => b.repairing)], ['sell', 'Vendre', 'Suppr']);
   else if (myB.length) acts.push(['repair', myB.some(b => b.repairing) ? 'Réparation…' : 'Réparer', 'R', myB.some(b => b.repairing)]);
-  html = `<div class="i-main">${html}</div>`;
+  let cells = '';
+  if (myU.length > 1) {
+    const by = {}; for (const u of myU) (by[u.kind] ||= []).push(u);
+    cells = '<div class="cells">' + Object.entries(by).slice(0, 8).map(([k, l]) => `<button class="cell" data-kind="${k}" title="${l[0].stats.name} : ne garder que ce type"><svg viewBox="0 0 34 22">${iconOf(k)}</svg><b>x${l.length}</b></button>`).join('') + '</div>';
+  }
+  const head = sel.length === 1 ? sel[0].name : `Groupe de combat — ${sel.length} unités`;
+  html = `<div class="i-head"><svg viewBox="0 0 40 40">${$('emb-g').innerHTML}</svg>${head}</div><div class="i-main"><div class="i-id">${html}</div>${cells}</div>`;
   if (acts.length) html += '<div class="acts">' + acts.map(([k, label, key, on]) => `<button data-act="${k}"${on ? ' class="on"' : ''}>${key ? `<kbd>${key}</kbd>` : ''}${label}</button>`).join('') + '</div>';
   if (0) html += '<div class="acts">' + acts.map(([k, label]) => `<button data-act="${k}">${label}</button>`).join('') + '</div>';
   if (html !== lastInfo) { el.innerHTML = html; lastInfo = html; }
@@ -548,7 +565,8 @@ function buildPowers() {
   bar.hidden = !list.length;
   for (const p of list) {
     const b = document.createElement('button'); b.className = 'pw' + (p.sup ? ' sup' : ''); b.dataset.id = p.id;
-    b.innerHTML = '<span class="nm"></span><span class="cdw"><i></i></span>';
+    const n = bar.children.length + 1;
+    b.innerHTML = `<span class="ic"><kbd>F${n}</kbd><svg viewBox="0 0 24 24" fill="currentColor"><path d="${p.sup ? 'M12 2l3 7h7l-5.500 4.500 2 7.500-6.500-4.500L5.500 21l2-7.500L2 9h7z' : p.target === 'self' ? 'M12 2 4 6v6c0 5 3.500 8.500 8 10 4.500-1.500 8-5 8-10V6z' : 'M21 3 3 10l7 3 3 7z'}"/></svg></span><span class="tx"><span class="nm"></span><small></small></span><span class="cdw"><i></i></span>`;
     b.querySelector('.nm').textContent = p.name; b.title = p.desc || '';
     b.onclick = () => {
       const q = powersOf(G.me).find(x => x.id === p.id);
@@ -565,7 +583,8 @@ function refreshPowers() {
   for (const b of $('powers').children) {
     const p = list.find(x => x.id === b.dataset.id); if (!p) continue;
     b.classList.toggle('ready', p.ready); b.classList.toggle('arm', targeting?.id === p.id);
-    b.querySelector('i').style.width = (Math.min(1, p.frac) * 100) + '%';
+    b.querySelector('.cdw i').style.width = (Math.min(1, p.frac) * 100) + '%';
+    const lf = Math.max(0, Math.ceil(p.left || 0)); b.querySelector('small').textContent = p.ready ? '(prêt)' : `(${Math.floor(lf / 60)}:${String(lf % 60).padStart(2, '0')})`;
   }
 }
 
@@ -683,7 +702,7 @@ export function updateUI(dt) {
   const P = G.players[G.me];
   $('t-money').textContent = '$' + Math.floor(P.money);
   $('t-inc').textContent = `+${Math.round(P.income)}/s`;
-  const pw = $('t-pow'); pw.querySelector('b').textContent = `${P.powGen - P.powUse >= 0 ? '+' : ''}${P.powGen - P.powUse}`; pw.classList.toggle('low', P.lowPower);
+  const pw = $('t-pow'); pw.querySelector('b').textContent = `${P.powUse} / ${P.powGen} MW`; pw.classList.toggle('low', P.lowPower);
   $('t-pop').textContent = G.units.reduce((n, u) => n + (u.owner === G.me), 0);
   const eg = $('egauge'); eg.classList.toggle('low', P.lowPower); eg.firstElementChild.style.height = Math.round(Math.min(1, P.powGen ? (P.powGen - P.powUse) / P.powGen * 0.5 + 0.5 : 0) * 100) + '%';
   pw.title = `Production ${P.powGen}, consommation ${P.powUse}` + (P.lowPower ? '. Sous-alimentation : production et défenses ralenties' : '');
