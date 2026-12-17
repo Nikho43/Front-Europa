@@ -64,10 +64,24 @@ renderSlots();
 $('start').onclick = () => {
   G.opts.gore = $('o-gore').checked;
   G.opts.fow = $('o-fow').checked;
-  $('menu').style.display = 'none';
-  $('hud').style.display = 'block';
   initAudio();
-  startGame();
+  const L = $('loading'), bar = $('load-bar');
+  const TIPS = ['Les obus de char sont faits pour le blindé : contre l\'infanterie, envoie mitrailleuses et IFV.',
+    'Hélicos et blindés consomment du carburant : garde un camion de ravitaillement près du front.',
+    'Les soldats blessés peuvent être ramenés par un camarade ou soignés par un médecin.',
+    'Un espion infiltré dans une centrale plonge la base ennemie dans le noir.',
+    'Survole un ennemi pour le voir détouré en rouge. Pastille verte : toi, bleue : allié, rouge : ennemi.'];
+  $('load-tip').textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
+  L.style.display = 'block'; bar.style.width = '12%';
+  $('menu').style.display = 'none';
+  // deux images pour afficher l'écran avant la génération (synchrone) de la carte
+  requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
+    bar.style.width = '35%';
+    startGame();
+    bar.style.width = '100%';
+    $('hud').style.display = 'block';
+    setTimeout(() => { L.style.transition = 'opacity .6s'; L.style.opacity = '0'; setTimeout(() => (L.style.display = 'none'), 650); }, 450);
+  }, 60)));
 };
 $('end-b').onclick = () => location.reload();
 
@@ -284,7 +298,7 @@ function checkEnd() {
 }
 function end(win) {
   G.over = true;
-  $('end').style.display = 'grid';
+  $('end').style.display = 'grid'; $('end').className = win ? 'win' : 'lose';
   $('end-t').textContent = win ? 'Victoire' : 'Défaite';
   $('end-p').textContent = win ? 'Toutes les puissances ennemies sont écrasées. L\'Europe est à toi.' : 'Ta base est tombée. Les ruines fument encore.';
 }

@@ -21,7 +21,16 @@ button:disabled{opacity:.42;cursor:not-allowed}
 #overlay{position:fixed;inset:0;pointer-events:none}
 /* ---------- menu ---------- */
 #menu{position:fixed;inset:0;display:grid;place-items:center;overflow:auto;padding:20px;
-  background:radial-gradient(ellipse at 30% 20%,#33342c 0%,#1a1b19 55%,#0d0e0e 100%)}
+  background:linear-gradient(90deg,rgba(8,9,9,.35) 0%,rgba(8,9,9,.62) 45%,rgba(8,9,9,.82) 100%),url(img/menu.jpg) center/cover no-repeat #0d0e0e}
+#menu .art{display:none}
+/* ---------- chargement ---------- */
+#loading{position:fixed;inset:0;display:none;z-index:50;background:url(img/loading.jpg) center 35%/cover no-repeat #0b0c0c}
+#loading::after{content:"";position:absolute;left:0;right:0;bottom:0;height:34%;background:linear-gradient(transparent,#0b0c0c 42%)}
+#loading .lb{position:absolute;left:50%;bottom:9%;transform:translateX(-50%);width:min(420px,70vw);text-align:center;z-index:1}
+#loading .lt{letter-spacing:4px;font-size:15px;color:#d9d6cc;margin-bottom:10px}
+#loading .bar{height:3px;background:#ffffff22}
+#loading .bar i{display:block;height:100%;width:0;background:#eee9dc;transition:width .35s}
+#loading .tip{margin-top:14px;font-size:14px;color:#9a9b92;min-height:1.3em}
 #menu .box{width:min(980px,100%);display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:start}
 @media(max-width:760px){#menu .box{grid-template-columns:minmax(0,1fr)}}
 #menu h1{font-size:clamp(44px,7vw,76px);line-height:.95;margin:0 0 6px;letter-spacing:.5px;color:#efe9d8}
@@ -114,7 +123,12 @@ label.tg input{width:20px;height:20px;accent-color:var(--acc)}
 .slot button{width:38px;flex:none;padding:0}
 .slot-foot{display:flex;gap:10px;align-items:center}.slot-foot .sm{color:var(--dim);font-size:13px}
 #tools button{flex:1;min-height:36px;font-size:14px;padding:4px 6px}
-#end{position:fixed;inset:0;display:none;place-items:center;background:#000a}
+#end{position:fixed;inset:0;display:none;place-items:center;background:#000a center/cover no-repeat}
+#end.lose{background-image:linear-gradient(rgba(5,5,5,.25),rgba(5,5,5,.55)),url(img/defeat.jpg)}
+#end.win{background-image:linear-gradient(rgba(5,5,5,.2),rgba(5,5,5,.5)),url(img/menu.jpg)}
+#end.lose .card,#end.win .card{background:rgba(18,19,18,.82);backdrop-filter:blur(3px);margin-top:28vh}
+#end.lose h2{color:#d24a3a;letter-spacing:3px;text-transform:uppercase}
+#end.win h2{color:#e6d6a8;letter-spacing:3px;text-transform:uppercase}
 #end .card{background:var(--panel);border:1px solid var(--line);padding:28px 34px;border-radius:6px;text-align:center;width:min(420px,92vw)}
 #end h2{font-size:44px;margin:0 0 6px}
 #help{position:fixed;top:44px;left:12px;background:#0f1214e6;border:1px solid var(--line);border-radius:4px;padding:10px 14px;font-size:14px;display:none;max-width:340px}
@@ -215,6 +229,7 @@ label.tg input{width:20px;height:20px;accent-color:var(--acc)}
     Construis près de tes bâtiments ou d'un camion du génie. Les derricks se posent sur le pétrole, le chantier naval au bord de l'eau. Surveille l'énergie : une base sous-alimentée tourne au ralenti.
   </div>
 </div>
+<div id="loading"><div class="lb"><div class="lt">CHARGEMENT…</div><div class="bar"><i id="load-bar"></i></div><div class="tip" id="load-tip"></div></div></div>
 <div id="end"><div class="card"><h2 id="end-t">Victoire</h2><p id="end-p"></p><button id="end-b">Nouvelle partie</button></div></div>
 
 <script type="module" src="src/main.js"></script>
