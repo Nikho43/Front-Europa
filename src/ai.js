@@ -14,7 +14,10 @@ const WEIGHTS = {
 
 export function initAI(P) {
   const d = G.opts.difficulty;
-  P.ai = { t: rand(0, 1), step: 0, wave: d === 'hard' ? 8 : 10, waveT: { easy: 330, normal: 240, hard: 150 }[d] + rand(0, 30), gap: { easy: 100, normal: 70, hard: 50 }[d], fleetT: 60 };
+  // facile : réfléchit 2,5× moins souvent, première vague après ~10 min, vagues petites et espacées
+  P.ai = { t: rand(0, 1), step: 0, think: { easy: 2.5, normal: 1, hard: 0.8 }[d],
+    wave: { easy: 6, normal: 10, hard: 8 }[d], waveInc: d === 'easy' ? 1 : 2, waveMax: d === 'easy' ? 14 : 30,
+    waveT: { easy: 600, normal: 240, hard: 150 }[d] + rand(0, 30), gap: { easy: 240, normal: 70, hard: 50 }[d], fleetT: 60 };
 }
 
 export const hasBuilt = (owner, type) => G.buildings.some(b => b.owner === owner && b.type === type && b.progress >= 1 && !b.dead);
@@ -87,7 +90,7 @@ function pickKind(me, from) {
 export function updateAI(P, dt) {
   const A = P.ai;
   A.t -= dt; if (A.t > 0) return;
-  A.t = 1;
+  A.t = A.think || 1;
   const me = G.players.indexOf(P);
   const mine = G.buildings.filter(b => b.owner === me && !b.dead);
   const hq = mine.find(b => b.type === 'hq') || mine[0];
@@ -152,7 +155,7 @@ export function updateAI(P, dt) {
   for (const u of idle) if (!u.goal && Math.hypot(u.x - gx, u.z - gz) > 18 && !threat && !u.plane) u.moveTo(gx + rand(-8, 8), gz + rand(-8, 8));
 
   // Vague d'attaque
-  A.waveT -= 1;
+  A.waveT -= A.think || 1;
   const land = army.filter(u => !u.naval && u.stats.weapon !== 'none' && !u.goal);
   if (land.length >= A.wave && A.waveT <= 0) {
     const targets = G.buildings.filter(b => hostile(me, b.owner) && !b.dead && !b.stats.obstacle && !b.stats.mines);
@@ -161,12 +164,12 @@ export function updateAI(P, dt) {
       const t = targets[0];
       for (const u of land) if (u.order === 'idle' || u.order === 'move') u.amoveTo(t.x + rand(-6, 6), t.z + rand(-6, 6));
       for (const u of army) if (u.stats.weapon === 'none' && (u.stats.resupply || u.stats.repairVeh || u.stats.jam || u.stats.heal) && u.order === 'idle') u.moveTo(t.x + (hq.x - t.x) * 0.25 + rand(-6, 6), t.z + (hq.z - t.z) * 0.25 + rand(-6, 6));
-      A.wave = Math.min(30, A.wave + 2);
+      A.wave = Math.min(A.waveMax || 30, A.wave + (A.waveInc || 2));
       A.waveT = A.gap;
     }
   }
   // Flotte : patrouille vers les côtes ennemies
-  A.fleetT -= 1;
+  A.fleetT -= A.think || 1;
   const fleet = army.filter(u => u.naval && u.order === 'idle' && u.stats.weapon !== 'none');
   if (fleet.length >= 3 && A.fleetT <= 0 && foe) {
     A.fleetT = 60;

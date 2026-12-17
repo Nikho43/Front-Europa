@@ -245,7 +245,7 @@ function step(dt) {
     if (P.isAI && P.alive) updateAI(P, dt);
   });
   aiPowT -= dt;
-  if (aiPowT <= 0) { aiPowT = 3; G.players.forEach((P, i) => { if (P.isAI && P.alive) aiPowers(i); }); }
+  if (aiPowT <= 0) { aiPowT = G.opts.difficulty === 'easy' ? 9 : 3; G.players.forEach((P, i) => { if (P.isAI && P.alive) aiPowers(i); }); }
   auraT -= dt; if (auraT <= 0) { auraT = 0.5; auras(0.5); }
   rescueT -= dt; if (rescueT <= 0) { rescueT = 1; assignRescuers(); }
   updatePowers(dt);
