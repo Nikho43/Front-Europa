@@ -39,6 +39,24 @@ export function visibleTo(e, owner) {
 const targetable = (e, owner) => !e.dead && !e.inside && !e.downed && visibleTo(e, owner);
 
 // ===================== UNITÉS =====================
+// couleur d'appartenance vue par le joueur : vert = moi, bleu = allié, rouge = ennemi
+export const REL_COLORS = { me: 0x46e05a, ally: 0x3d9cff, enemy: 0xff3328, neutral: 0xbbbbbb };
+export function relOf(owner) { return owner === G.me ? 'me' : owner < 0 ? 'neutral' : allied(owner, G.me) ? 'ally' : 'enemy'; }
+const tagMats = {};
+function teamTag(owner, radius) {
+  const THREE = G.THREE, rel = relOf(owner);
+  const m = tagMats[rel] || (tagMats[rel] = [
+    new THREE.MeshBasicMaterial({ color: REL_COLORS[rel], transparent: true, opacity: 0.28, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color: REL_COLORS[rel], transparent: true, opacity: 0.85, depthWrite: false })]);
+  const g = new THREE.Group();
+  const r = Math.max(0.7, radius + 0.15);
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(r, 20), m[0]);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(r * 0.82, r, 24), m[1]);
+  for (const o of [disc, ring]) { o.rotation.x = -Math.PI / 2; o.userData.tag = true; o.renderOrder = 1; g.add(o); }
+  g.position.y = 0.08; g.userData.tag = true;
+  return g;
+}
+
 export class Unit {
   constructor(owner, kind, x, z) {
     const P = G.players[owner], F = P.F;
@@ -60,6 +78,7 @@ export class Unit {
     this.tilt = 0; this.bank = 0; this.trackD = 0; this.rate = 1;
     this.ring = makeRing(s.radius + 0.4, 0x5dff6a); this.ring.visible = false; this.ring.position.y = 0.12;
     this.mesh.add(this.ring);
+    this.tag = teamTag(this.owner, s.radius); this.mesh.add(this.tag);   // pastille d'appartenance permanente
     if (this.air) this.mesh.rotation.order = 'YXZ';
     G.scene.add(this.mesh);
     this.path = []; this.target = null; this.order = 'idle'; this.cd = rand(0, 1);
@@ -78,6 +97,7 @@ export class Unit {
 
   place() {
     const T = G.terrain, ud = this.mesh.userData;
+    if (this.tag && !this.air && !this.naval) this.tag.position.y = Math.max(0.08, T.waterLevel + 0.12 - this.y);   // pastille visible même dans un gué
     if (this.air) {
       const bob = this.plane || this.landed ? 0 : Math.sin(G.time * 1.7 + this.id) * 0.25;
       this.mesh.position.set(this.x, this.y + bob, this.z);
@@ -178,8 +198,16 @@ export class Unit {
     if (this.scan <= 0 && s.weapon !== 'none') {
       this.scan = 0.4;
       if (!this.target && !this.goal && (this.order === 'idle' || this.order === 'amove' || (this.order === 'move' && (this.vehicle || this.naval) && !this.cargo))) {
-        const t = this.findTarget(s.range + (this.order === 'move' ? 0 : 5));
-        if (t) { this.target = t; if (this.order !== 'move') { this.order = 'engage'; this.repath = 0; } }
+        const idle = this.order === 'idle';
+        // au repos : tout ennemi qui entre dans le champ de vision est engagé (bâtiments seulement à portée)
+        const t = idle ? (this.findTarget(Math.max(s.range + 5, s.sight), { ...s.vs, bld: 0 }) || this.findTarget(s.range + 5))
+                       : this.findTarget(s.range + (this.order === 'move' ? 0 : 5));
+        if (t) {
+          this.target = t;
+          if (idle && !this.air) this.amove = [this.x, this.z];   // garde : revient à son poste après le combat
+          if (this.order !== 'move') { this.order = 'engage'; this.repath = 0; }
+          if (idle && t.isUnit) callHelp(this, t);   // le reste du groupe au repos suit
+        }
       }
     }
 
@@ -190,7 +218,7 @@ export class Unit {
       inRange = d <= s.range && (!s.minRange || d >= s.minRange);
       if (this.order === 'attack' || this.order === 'engage') {
         if (!inRange) {
-          if (this.order === 'engage' && d > s.range + (this.amove ? 25 : 10)) { this.target = null; }
+          if (this.order === 'engage' && d > (this.amove ? Math.max(s.range + 25, s.sight + 8) : s.range + 10)) { this.target = null; }
           else {
             this.repath -= dt;
             if ((this.repath <= 0 || !this.path.length) && !this.pathPending) {
@@ -403,7 +431,7 @@ export class Unit {
   }
   // disparaît sans mourir (entre dans un bâtiment, un véhicule)
   vanish() {
-    this.dead = true; G.selection.delete(this); this.ring.visible = false;
+    this.dead = true; G.selection.delete(this); this.ring.visible = false; if (this.tag) this.tag.visible = false;
     G.scene.remove(this.mesh);
   }
 
@@ -553,6 +581,7 @@ export class Unit {
     if (src && hostile(src.owner, this.owner) && !this.target && !this.goal && this.order !== 'move' && !src.dead && canHit(this, src)) {
       if (distTo(src, this.x, this.z) <= this.stats.range + 12) { this.target = src; if (this.order === 'idle' || this.order === 'amove') { this.order = 'engage'; this.repath = 0; } }
     }
+    callHelp(this, src);
     if (this.hp <= 0) {
       // blessé grave plutôt que tué : un camarade peut venir le chercher
       const P = G.players[this.owner];
@@ -596,7 +625,7 @@ export class Unit {
   die(cause, ix, iz) {
     this.dead = true;
     G.selection.delete(this);
-    this.ring.visible = false;
+    this.ring.visible = false; if (this.tag) this.tag.visible = false;
     if (this.rescuer) this.rescuer.goal = null;
     if (this.dragging) { this.dragging.dragger = null; this.dragging = null; }
     const T = G.terrain, y = T.groundY(this.x, this.z);
@@ -611,7 +640,7 @@ export class Unit {
       sfx('boom', this.x, this.z, 0.8);
       if (this.stats.model === 'loiter') { G.scene.remove(this.mesh); return; }
       const char = mat(0x1d1b19);
-      this.mesh.traverse(o => { if (o.isMesh && o !== this.ring) o.material = char; });
+      this.mesh.traverse(o => { if (o.isMesh && o !== this.ring && !o.userData.tag) o.material = char; });
       const sp = this.plane ? this.stats.speed * 0.7 : 6;
       const hx = Math.sin(this.heading) * sp, hz = Math.cos(this.heading) * sp;
       throwBody(this.mesh, hx, 2, hz, 0, { r: 0.6, life: 60, smoke: 0.8, spinY: this.plane ? 2 : 7, onLand: (o) => {
@@ -628,7 +657,7 @@ export class Unit {
       waterSplash(this.x, this.z, 1.5);
       sfx('boom', this.x, this.z, 1);
       const char = mat(0x26231f);
-      this.mesh.traverse(o => { if (o.isMesh && o !== this.ring) o.material = char; });
+      this.mesh.traverse(o => { if (o.isMesh && o !== this.ring && !o.userData.tag) o.material = char; });
       addEmitter(this.x, T.waterLevel + 1.5, this.z, 10, 'fire', 1.2);
       G.sinking.push({ m: this.mesh, t: 0, roll: rand(-1, 1) });
       return;
@@ -638,7 +667,7 @@ export class Unit {
       sfx('boom', this.x, this.z, 1);
       const tur = this.mesh.userData.turret;
       const char = mat(0x1d1b19);
-      this.mesh.traverse(o => { if (o.isMesh && o !== this.ring) o.material = char; });
+      this.mesh.traverse(o => { if (o.isMesh && o !== this.ring && !o.userData.tag) o.material = char; });
       if (tur && tur.children.length) {
         G.scene.attach(tur);
         throwBody(tur, rand(-4, 4), rand(12, 20), rand(-4, 4), 5, { r: 0.6, life: 50, smoke: 0.3 });
@@ -861,6 +890,7 @@ export class Building {
   takeDamage(dmg, src, cause, ix = this.x, iz = this.z) {
     if (this.dead) return;
     this.hp -= dmg;
+    callHelp(this, src);
     const total = this.parts.chunks.length;
     const want = Math.floor((1 - Math.max(0, this.hp) / this.maxHp) * total * 0.55);
     const gone = total - this.chunksLeft.length;
@@ -899,6 +929,21 @@ export class Building {
     addEmitter(this.x, this.y + 1, this.z, 25, 'fire', 1.6);
     addEmitter(this.x + 2, this.y + 2, this.z - 1, 40, 'smoke', 2);
     if (st.super === 'nuke' && this.charge > 0.5) { explosion(this.x, this.y + 2, this.z, 3); splashDamage(this.x, this.z, 14, 400, this, 'artillery'); }
+  }
+}
+
+// Une unité ou un bâtiment attaqué appelle les unités proches au repos : elles ripostent puis reviennent à leur poste.
+export function callHelp(victim, src) {
+  if (!src || src.dead || !src.isUnit || !hostile(src.owner, victim.owner) || victim.owner < 0) return;
+  if (victim.helpT > G.time) return;
+  victim.helpT = G.time + 1.5;
+  for (const u of G.units) {
+    if (u.owner !== victim.owner || u === victim || u.dead || u.downed || u.goal || u.plane || u.target || u.stats.weapon === 'none') continue;
+    if (u.order !== 'idle' && u.order !== 'amove') continue;
+    if (!canHit(u, src) || !visibleTo(src, u.owner)) continue;
+    if (Math.hypot(u.x - victim.x, u.z - victim.z) > 40 || u.naval !== src.naval && !u.stats.range) continue;
+    if (!u.amove) u.amove = [u.x, u.z];
+    u.target = src; u.order = 'engage'; u.repath = 0;
   }
 }
 

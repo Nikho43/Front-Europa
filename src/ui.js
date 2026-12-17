@@ -3,7 +3,7 @@ import { G, clamp, rand, hostile, allied } from './state.js';
 import { BUILDINGS, FACTIONS, UNITS, BUILD_CATS, CATS, TECH, unitStats } from './config.js';
 import { FOW, isExplored } from './fow.js';
 import { canPlace, placeBuilding, buildReq, unitReq } from './ai.js';
-import { hpFrac, canHit } from './entities.js';
+import { hpFrac, canHit, relOf } from './entities.js';
 import { NODES, techState, buyTech, powersOf, usePower } from './powers.js';
 import { ui as uiSound, setVolume } from './audio.js';
 import { mat } from './models.js';
@@ -613,6 +613,36 @@ function miniClick(e) {
 }
 
 // ---------- Mise à jour par image ----------
+// ---------- Survol : contour rouge sur les ennemis sous la souris ----------
+let hoverE = null, hoverObj = [], hoverMat, hoverLine, hoverT = 0;
+function clearHover() {
+  for (const h of hoverObj) { h.parent?.remove(h); if (h.isLineSegments) h.geometry.dispose(); }
+  hoverObj = []; hoverE = null;
+}
+function setHover(e) {
+  if (e === hoverE) return;
+  clearHover(); if (!e) return;
+  const THREE = G.THREE;
+  hoverMat ||= new THREE.MeshBasicMaterial({ color: 0xff3a28, side: THREE.BackSide });
+  hoverLine ||= new THREE.LineBasicMaterial({ color: 0xff4a30 });
+  hoverE = e;
+  if (e.isUnit) {
+    const list = []; e.mesh.traverse(o => { if (o.isMesh && o !== e.ring && o.visible && !o.userData.hov) list.push(o); });
+    for (const o of list) { const h = new THREE.Mesh(o.geometry, hoverMat); h.userData.hov = true; h.scale.setScalar(e.inf ? 1.25 : 1.1); o.add(h); hoverObj.push(h); }
+  } else {
+    const H = e.stats.h + 0.6, box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(e.w + 0.8, H, e.d + 0.8)), hoverLine);
+    box.position.y = H / 2; e.parts.group.add(box); hoverObj.push(box);
+  }
+}
+function updateHover(dt) {
+  if (hoverE && (hoverE.dead || hoverE.hidden)) clearHover();
+  hoverT -= dt; if (hoverT > 0) return; hoverT = 0.06;
+  let e = null;
+  if (mouse.in && !mouse.down && !placing) { const h = pick(mouse.x, mouse.y); if (h && h.owner >= 0 && hostile(h.owner, G.me) && !h.hidden) e = h; }
+  setHover(e);
+  $('game').style.cursor = targeting ? 'crosshair' : e && [...G.selection].some(s => s.isUnit && s.owner === G.me) ? 'crosshair' : '';
+}
+
 let miniT = 0, infoT = 0, lastAng = 0;
 export function updateUI(dt) {
   const P = G.players[G.me];
@@ -645,6 +675,7 @@ export function updateUI(dt) {
 
   miniT -= dt; if (miniT <= 0 || G.camAngle !== lastAng) { if (miniT <= 0) { miniT = 0.2; refreshSidebar(); refreshPowers(); if (!$('tech').hidden) refreshTech(); } lastAng = G.camAngle; drawMini(); }
   infoT -= dt; if (infoT <= 0) { infoT = 0.25; refreshInfo(); }
+  updateHover(dt);
   drawOverlay();
 }
 
@@ -654,15 +685,25 @@ function drawOverlay() {
   const bar = (e, y, w) => {
     const p = toScreen(e.x, y, e.z, v); if (!p.front) return;
     const f = hpFrac(e);
-    c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(p.x - w / 2 - 1, p.y - 1, w + 2, 5);
+    const rel = relOf(e.owner);
+    c.fillStyle = rel === 'enemy' ? 'rgba(150,20,15,.85)' : rel === 'ally' ? 'rgba(20,70,150,.85)' : 'rgba(0,0,0,.6)';
+    c.fillRect(p.x - w / 2 - 1, p.y - 1, w + 2, 5);
     c.fillStyle = barColor(f); c.fillRect(p.x - w / 2, p.y, w * f, 3);
+    if (rel === 'enemy') { c.fillStyle = '#ff3328'; c.beginPath(); c.moveTo(p.x - w / 2 - 7, p.y - 1); c.lineTo(p.x - w / 2 - 2, p.y + 1.5); c.lineTo(p.x - w / 2 - 7, p.y + 4); c.fill(); }
     if (e.fuel !== null && e.fuel !== undefined && (G.selection.has(e) || e.fuel < 0.25) && allied(e.owner, G.me)) {
       c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(p.x - w / 2 - 1, p.y + 4, w + 2, 4);
       c.fillStyle = e.fuel < 0.25 ? '#e08a3c' : '#5aa0d8'; c.fillRect(p.x - w / 2, p.y + 5, w * e.fuel, 2);
     }
     if (e.isBuilding && e.progress < 1) { c.fillStyle = '#d4a23a'; c.fillRect(p.x - w / 2, p.y + 5, w * e.progress, 3); }
   };
-  for (const u of G.units) if (!u.dead && !u.hidden && !u.inside && (G.selection.has(u) || u.hp < u.maxHp)) {
+  if (hoverE && !hoverE.dead) {   // nom et vie de l'ennemi survolé
+    const y = hoverE.isBuilding ? hoverE.y + hoverE.stats.h + 2 : entityY(hoverE) + (hoverE.vehicle || hoverE.air || hoverE.naval ? 2.4 : 1.6);
+    const p = toScreen(hoverE.x, y, hoverE.z, v);
+    if (p.front) { c.font = '600 14px "Barlow Condensed", sans-serif'; c.textAlign = 'center'; c.fillStyle = '#ff8a70'; c.strokeStyle = 'rgba(0,0,0,.8)'; c.lineWidth = 3;
+      const label = `${hoverE.name} · ${FACTIONS[G.players[hoverE.owner].faction].name}`; c.strokeText(label, p.x, p.y - 8); c.fillText(label, p.x, p.y - 8); }
+    if (!G.selection.has(hoverE) && hoverE.hp >= hoverE.maxHp) bar(hoverE, y, hoverE.isBuilding ? 60 : hoverE.vehicle || hoverE.air || hoverE.naval ? 34 : 20);
+  }
+  for (const u of G.units) if (!u.dead && !u.hidden && !u.inside && (G.selection.has(u) || u.hp < u.maxHp || u.target && !u.target.dead)) {
     if (u.downed) {   // croix rouge au-dessus des blessés
       if (!allied(u.owner, G.me)) continue;
       const p = toScreen(u.x, entityY(u) + 1.2, u.z, v); if (!p.front) continue;
