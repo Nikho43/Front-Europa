@@ -1,0 +1,1189 @@
+[
+ {
+  "key": "apc",
+  "faction": "china",
+  "file": "china/apc.glb",
+  "name": "ZBL-08",
+  "version": "0.1",
+  "tris": 14984,
+  "bytes": 1162972,
+  "size": [
+   8.43,
+   2.82,
+   4.47
+  ],
+  "nodes": {
+   "hull": "Hull",
+   "turret": "Turret",
+   "gun": "Gun",
+   "rotors": [],
+   "anim": [],
+   "sockets": [
+    "SOCKET_FX_Damage",
+    "SOCKET_FX_Dust_L",
+    "SOCKET_FX_Dust_R",
+    "SOCKET_FX_Exhaust",
+    "SOCKET_FX_Muzzle",
+    "SOCKET_Light_Head_L",
+    "SOCKET_Light_Head_R"
+   ]
+  },
+  "clips": [],
+  "source": "CN/ZBL08",
+  "note": ""
+ },
+ {
+  "key": "arty",
+  "faction": "china",
+  "file": "china/arty.glb",
+  "name": "PLZ-05",
+  "version": "0.1",
+  "tris": 14996,
+  "bytes": 916392,
+  "size": [
+   11.74,
+   3.52,
+   4.62
+  ],
+  "nodes": {
+   "hull": "Hull",
+   "turret": "Turret",
+   "gun": "Gun",
+   "rotors": [],
+   "anim": [],
+   "sockets": [
+    "SOCKET_FX_Damage",
+    "SOCKET_FX_Dust_L",
+    "SOCKET_FX_Dust_R",
+    "SOCKET_FX_Exhaust",
+    "SOCKET_FX_MG",
+    "SOCKET_FX_Muzzle"
+   ]
+  },
+  "clips": [],
+  "source": "CN/PLZ05",
+  "note": ""
+ },
+ {
+  "key": "caesar",
+  "faction": "china",
+  "file": "china/caesar.glb",
+  "name": "PCL-181",
+  "version": "0.1",
+  "tris": 10590,
+  "bytes": 798364,
+  "size": [
+   9.45,
+   3.3,
+   3.48
+  ],
+  "nodes": {
+   "hull": "Hull",
+   "turret": null,
+   "gun": "Gun",
+   "rotors": [],
+   "anim": [],
+   "sockets": [
+    "SOCKET_FX_Damage",
+    "SOCKET_FX_Dust_L",
+    "SOCKET_FX_Dust_R",
+    "SOCKET_FX_Exhaust",
+    "SOCKET_FX_Muzzle",
+    "SOCKET_Light_Head_L",
+    "SOCKET_Light_Head_R"
+   ]
+  },
+  "clips": [],
+  "source": "CN/PCL181",
+  "note": ""
+ },
+ {
+  "key": "heavy",
+  "faction": "china",
+  "file": "china/heavy.glb",
+  "name": "Type 99A",
+  "version": "0.1",
+  "tris": 14996,
+  "bytes": 1014480,
+  "size": [
+   11.09,
+   3.62,
+   3.92
+  ],
+  "nodes": {
+   "hull": "Hull",
+   "turret": "Turret",
+   "gun": "Gun",
+   "rotors": [],
+   "anim": [],
+   "sockets": [
+    "SOCKET_FX_Damage",
+    "SOCKET_FX_Dust_L",
+    "SOCKET_FX_Dust_R",
+    "SOCKET_FX_Exhaust",
+    "SOCKET_FX_MG",
+    "SOCKET_FX_Muzzle"
+   ]
+  },
+  "clips": [],
+  "source": "CN/Type99A",
+  "note": ""
+ },
+ {
+  "key": "ifv",
+  "faction": "china",
+  "file": "china/ifv.glb",
+  "name": "ZBD-04A",
+  "version": "0.1",
+  "tris": 14995,
+  "bytes": 1003052,
+  "size": [
+   7.41,
+   3.32,
+   4.12
+  ],
+  "nodes": {
+   "hull": "Hull",
+   "turret": "Turret",
+   "gun": "Gun",
+   "rotors": [],
+   "anim": [],
+   "sockets": [
+    "SOCKET_FX_Damage",
+    "SOCKET_FX_Dust_L",
+    "SOCKET_FX_Dust_R",
+    "SOCKET_FX_Exhaust",
+    "SOCKET_FX_Muzzle"
+   ]
+  },
+  "clips": [],
+  "source": "CN/ZBD04A",
+  "note": ""
+ },
+ {
+  "key": "inf",
+  "faction": "china",
+  "file": "nato/inf.glb",
+  "name": "Rifleman (NATO V0.3 base, temporary for RU/CN)",
+  "version": "0.3",
+  "tris": 4527,
+  "bytes": 1064768,
+  "size": [
+   0.6,
+   0.95,
+   1.85
+  ],
+  "skinned": true,
+  "nodes": {
+   "turret": null,
+   "gun": null,
+   "rotors": [],
+   "anim": []
+  },
+  "clips": [
+   "idle",
+   "run",
+   "fire",
+   "kneel",
+   "prone",
+   "death",
+   "kneel_fire"
+  ],
+  "loop": {
+   "idle": true,
+   "run": true,
+   "fire": true,
+   "kneel": true,
+   "prone": true,
+   "death": false,
+   "kneel_fire": true
+  },
+  "source": "NATO/Soldier_Rifleman",
+  "note": "in-place clips, 30 fps; rifle skinned to bone weapon_r; keys aligned with src/config.js"
+ },
+ {
+  "key": "mlrs",
+  "faction": "china",
+  "file": "china/mlrs.glb",
+  "name": "PHL-16",
+  "version": "0.1",
+  "tris": 12230,
+  "bytes": 911624,
+  "size": [
+   12.43,
+   3.54,
+   3.48
+  ],
+  "nodes": {
+   "hull": "Hull",
+   "turret": null,
+   "gun": null,
+   "rotors": [],
+   "anim": [],
+   "sockets": [
+    "SOCKET_FX_Damage",
+    "SOCKET_FX_Dust_L",
+    "SOCKET_FX_Dust_R",
+    "SOCKET_FX_Exhaust",
+    "SOCKET_FX_Launch",
+    "SOCKET_Light_Head_L",
+    "SOCKET_Light_Head_R"
+   ]
+  },
+  "clips": [],
+  "source": "CN/PHL16",
+  "note": ""
+ },
+ {
+  "key": "spaa",
+  "faction": "china",
+  "file": "china/spaa.glb",
+  "name": "PGZ-09",
+  "version": "0.1",
+  "tris": 14786,
+  "bytes": 890912,
+  "size": [
+   7.09,
+   3.34,
+   4.27
+  ],
+  "nodes": {
+   "hull": "Hull",
+   "turret": "Turret",
+   "gun": "Gun",
+   "rotors": [],
+   "anim": [],
+   "sockets": [
+    "SOCKET_FX_Damage",
+    "SOCKET_FX_Dust_L",
+    "SOCKET_FX_Dust_R",
+    "SOCKET_FX_Exhaust",
+    "SOCKET_FX_Muzzle"
+   ]
+  },
+  "clips": [],
+  "source": "CN/PGZ09",
+  "note": ""
+ },
+ {
+  "key": "supply",
+  "faction": "china",
+  "file": "china/supply.glb",
+  "name": "Shaanxi cargo",
+  "version": "0.1",
+  "tris": 9832,
+  "bytes": 771180,
+  "size": [
+   8.72,
+   3.1,
+   3.53
+  ],
+  "nodes": {
+   "hull": "Hull",
+   "turret": null,
+   "gun": null,
+   "rotors": [],
+   "anim": [],
+   "sockets": [
+    "SOCKET_FX_Damage",
+    "SOCKET_FX_Dust_L",
+    "SOCKET_FX_Dust_R",
+    "SOCKET_FX_Exhaust",
+    "SOCKET_Light_Head_L",
+    "SOCKET_Light_Head_R"
+   ]
+  },
+  "clips": [],
+  "source": "CN/Shaanxi_Cargo",
+  "note": ""
+ },
+ {
+  "key": "supply_fuel",
+  "faction": "china",
+  "file": "china/supply_fuel.glb",
+  "name": "Shaanxi fuel",
+  "version": "0.1",
+  "tris": 10186,
+  "bytes": 784452,
+  "size": [
+   8.72,
+   3.1,
+   3.53
+  ],
+  "nodes": {
+   "hull": "Hull",
+   "turret": null,
+   "gun": null,
+   "rotors": [],
+   "anim": [],
+   "sockets": [
+    "SOCKET_FX_Damage",
+    "SOCKET_FX_Dust_L",
+    "SOCKET_FX_Dust_R",
+    "SOCKET_FX_Exhaust",
+    "SOCKET_Light_Head_L",
+    "SOCKET_Light_Head_R"
+   ]
+  },
+  "clips": [],
+  "source": "CN/Shaanxi_Fuel"
+ },
+ {
+  "key": "tank",
+  "faction": "china",
+  "file": "china/tank.glb",
+  "name": "VT-4",
+  "version": "0.1",
+  "tris": 14995,
+  "bytes": 1012072,
+  "size": [
+   10.19,
+   3.7,
+   3.95
+  ],
+  "nodes": {
+   "hull": "Hull",
+   "turret": "Turret",
+   "gun": "Gun",
+   "rotors": [],
+   "anim": [],
+   "sockets": [
+    "SOCKET_FX_Damage",
+    "SOCKET_FX_Dust_L",
+    "SOCKET_FX_Dust_R",
+    "SOCKET_FX_Exhaust",
+    "SOCKET_FX_MG",
+    "SOCKET_FX_Muzzle"
+   ]
+  },
+  "clips": [],
+  "source": "CN/VT4",
+  "note": ""
+ },
+ {
+  "key": "apc",
+  "faction": "nato",
+  "file": "nato/apc.glb",
+  "name": "Stryker",
+  "version": "0.1",
+  "tris": 14994,
+  "bytes": 1137188,
+  "size": [
+   7.37,
+   2.62,
+   4.07
+  ],
+  "nodes": {
+   "hull": "Hull",
+   "turret": "Turret",
+   "gun": null,
+   "rotors": [],
+   "anim": [],
+   "sockets": [
+    "SOCKET_FX_Damage",
+    "SOCKET_FX_Dust_L",
+    "SOCKET_FX_Dust_R",
+    "SOCKET_FX_Exhaust",
+    "SOCKET_FX_MG",
+    "SOCKET_Light_Head_L",
+    "SOCKET_Light_Head_R"
+   ]
+  },
+  "clips": [],
+  "source": "NATO/Stryker",
+  "note": ""
+ },
+ {
+  "key": "arty",
+  "faction": "nato",
+  "file": "nato/arty.glb",
+  "name": "M109A7 Paladin",
+  "version": "0.1",
+  "tris": 14656,
+  "bytes": 886636,
+  "size": [
+   9.83,
+   3.34,
+   4.62
+  ],
+  "nodes": {
+   "hull": "Hull",
+   "turret": "Turret",
+   "gun": "Gun",
+   "rotors": [],
+   "anim": [],
+   "sockets": [
+    "SOCKET_FX_Damage",
+    "SOCKET_FX_Dust_L",
+    "SOCKET_FX_Dust_R",
+    "SOCKET_FX_Exhaust",
+    "SOCKET_FX_MG",
+    "SOCKET_FX_Muzzle"
+   ]
+  },
+  "clips": [],
+  "source": "NATO/M109A7",
+  "note": ""
+ },
+ {
+  "key": "caesar",
+  "faction": "nato",
+  "file": "nato/caesar.glb",
+  "name": "CAESAR",
+  "version": "0.1",
+  "tris": 10634,
+  "bytes": 804920,
+  "size": [
+   9.4,
+   3.14,
+   3.48
+  ],
+  "nodes": {
+   "hull": "Hull",
+   "turret": null,
+   "gun": "Gun",
+   "rotors": [],
+   "anim": [],
+   "sockets": [
+    "SOCKET_FX_Damage",
+    "SOCKET_FX_Dust_L",
+    "SOCKET_FX_Dust_R",
+    "SOCKET_FX_Exhaust",
+    "SOCKET_FX_Muzzle",
+    "SOCKET_Light_Head_L",
+    "SOCKET_Light_Head_R"
+   ]
+  },
+  "clips": [],
+  "source": "NATO/CAESAR",
+  "note": ""
+ },
+ {
+  "key": "heavy",
+  "faction": "nato",
+  "file": "nato/heavy.glb",
+  "name": "M1A2 SEPv3 Abrams",
+  "version": "0.1",
+  "tris": 14997,
+  "bytes": 1633056,
+  "size": [
+   9.98,
+   3.74,
+   4.37
+  ],
+  "nodes": {
+   "hull": "Hull",
+   "turret": "Turret",
+   "gun": "Gun",
+   "rotors": [],
+   "anim": [],
+   "sockets": [
+    "SOCKET_FX_Damage",
+    "SOCKET_FX_Dust_L",
+    "SOCKET_FX_Dust_R",
+    "SOCKET_FX_Exhaust",
+    "SOCKET_FX_Exhaust_APU",
+    "SOCKET_FX_MG",
+    "SOCKET_FX_Muzzle"
+   ]
+  },
+  "clips": [],
+  "source": "NATO/M1A2_SEPv3",
+  "note": ""
+ },
+ {
+  "key": "ifv",
+  "faction": "nato",
+  "file": "nato/ifv.glb",
+  "name": "M2 Bradley",
+  "version": "0.1",
+  "tris": 14995,
+  "bytes": 969496,
+  "size": [
+   6.76,
+   3.72,
+   4.5
+  ],
+  "nodes": {
+   "hull": "Hull",
+   "turret": "Turret",
+   "gun": "Gun",
+   "rotors": [],
+   "anim": [],
+   "sockets": [
+    "SOCKET_FX_Damage",
+    "SOCKET_FX_Dust_L",
+    "SOCKET_FX_Dust_R",
+    "SOCKET_FX_Exhaust",
+    "SOCKET_FX_Muzzle"
+   ]
+  },
+  "clips": [],
+  "source": "NATO/M2_Bradley",
+  "note": ""
+ },
+ {
+  "key": "inf",
+  "faction": "nato",
+  "file": "nato/inf.glb",
+  "name": "NATO Rifleman V0.3",
+  "version": "0.3",
+  "tris": 4527,
+  "bytes": 1064768,
+  "size": [
+   0.6,
+   0.95,
+   1.85
+  ],
+  "skinned": true,
+  "nodes": {
+   "turret": null,
+   "gun": null,
+   "rotors": [],
+   "anim": []
+  },
+  "clips": [
+   "idle",
+   "run",
+   "fire",
+   "kneel",
+   "prone",
+   "death",
+   "kneel_fire"
+  ],
+  "loop": {
+   "idle": true,
+   "run": true,
+   "fire": true,
+   "kneel": true,
+   "prone": true,
+   "death": false,
+   "kneel_fire": true
+  },
+  "source": "NATO/Soldier_Rifleman",
+  "note": "in-place clips, 30 fps; rifle skinned to bone weapon_r; keys aligned with src/config.js"
+ },
+ {
+  "key": "mlrs",
+  "faction": "nato",
+  "file": "nato/mlrs.glb",
+  "name": "HIMARS",
+  "version": "0.1",
+  "tris": 9734,
+  "bytes": 770824,
+  "size": [
+   7.37,
+   3.06,
+   3.48
+  ],
+  "nodes": {
+   "hull": "Hull",
+   "turret": null,
+   "gun": null,
+   "rotors": [],
+   "anim": [],
+   "sockets": [
+    "SOCKET_FX_Damage",
+    "SOCKET_FX_Dust_L",
+    "SOCKET_FX_Dust_R",
+    "SOCKET_FX_Exhaust",
+    "SOCKET_FX_Launch",
+    "SOCKET_Light_Head_L",
+    "SOCKET_Light_Head_R"
+   ]
+  },
+  "clips": [],
+  "source": "NATO/HIMARS",
+  "note": ""
+ },
+ {
+  "key": "recon",
+  "faction": "nato",
+  "file": "nato/recon.glb",
+  "name": "Fennek",
+  "version": "0.1",
+  "tris": 10654,
+  "bytes": 836424,
+  "size": [
+   6.01,
+   2.44,
+   3.55
+  ],
+  "nodes": {
+   "hull": "Hull",
+   "turret": "Turret",
+   "gun": null,
+   "rotors": [],
+   "anim": [],
+   "sockets": [
+    "SOCKET_FX_Damage",
+    "SOCKET_FX_Dust_L",
+    "SOCKET_FX_Dust_R",
+    "SOCKET_FX_Exhaust",
+    "SOCKET_FX_MG",
+    "SOCKET_Light_Head_L",
+    "SOCKET_Light_Head_R"
+   ]
+  },
+  "clips": [],
+  "source": "NATO/Fennek",
+  "note": ""
+ },
+ {
+  "key": "spaa",
+  "faction": "nato",
+  "file": "nato/spaa.glb",
+  "name": "Gepard",
+  "version": "0.1",
+  "tris": 14995,
+  "bytes": 923504,
+  "size": [
+   7.41,
+   3.29,
+   4.12
+  ],
+  "nodes": {
+   "hull": "Hull",
+   "turret": "Turret",
+   "gun": "Gun",
+   "rotors": [],
+   "anim": [],
+   "sockets": [
+    "SOCKET_FX_Damage",
+    "SOCKET_FX_Dust_L",
+    "SOCKET_FX_Dust_R",
+    "SOCKET_FX_Exhaust",
+    "SOCKET_FX_Muzzle"
+   ]
+  },
+  "clips": [],
+  "source": "NATO/Gepard",
+  "note": ""
+ },
+ {
+  "key": "supply",
+  "faction": "nato",
+  "file": "nato/supply.glb",
+  "name": "HEMTT cargo",
+  "version": "0.1",
+  "tris": 12200,
+  "bytes": 912604,
+  "size": [
+   10.83,
+   3.06,
+   3.38
+  ],
+  "nodes": {
+   "hull": "Hull",
+   "turret": null,
+   "gun": null,
+   "rotors": [],
+   "anim": [],
+   "sockets": [
+    "SOCKET_FX_Damage",
+    "SOCKET_FX_Dust_L",
+    "SOCKET_FX_Dust_R",
+    "SOCKET_FX_Exhaust",
+    "SOCKET_Light_Head_L",
+    "SOCKET_Light_Head_R"
+   ]
+  },
+  "clips": [],
+  "source": "NATO/HEMTT_Cargo",
+  "note": ""
+ },
+ {
+  "key": "supply_fuel",
+  "faction": "nato",
+  "file": "nato/supply_fuel.glb",
+  "name": "HEMTT fuel",
+  "version": "0.1",
+  "tris": 12554,
+  "bytes": 926544,
+  "size": [
+   10.83,
+   3.06,
+   3.38
+  ],
+  "nodes": {
+   "hull": "Hull",
+   "turret": null,
+   "gun": null,
+   "rotors": [],
+   "anim": [],
+   "sockets": [
+    "SOCKET_FX_Damage",
+    "SOCKET_FX_Dust_L",
+    "SOCKET_FX_Dust_R",
+    "SOCKET_FX_Exhaust",
+    "SOCKET_Light_Head_L",
+    "SOCKET_Light_Head_R"
+   ]
+  },
+  "clips": [],
+  "source": "NATO/HEMTT_Fuel",
+  "game_key": null,
+  "note": "extra variant, not a game key in src/config.js"
+ },
+ {
+  "key": "tank",
+  "faction": "nato",
+  "file": "nato/tank.glb",
+  "name": "Leopard 2A7",
+  "version": "0.1",
+  "tris": 14997,
+  "bytes": 985264,
+  "size": [
+   11.05,
+   3.77,
+   4.2
+  ],
+  "nodes": {
+   "hull": "Hull",
+   "turret": "Turret",
+   "gun": "Gun",
+   "rotors": [],
+   "anim": [],
+   "sockets": [
+    "SOCKET_FX_Damage",
+    "SOCKET_FX_Dust_L",
+    "SOCKET_FX_Dust_R",
+    "SOCKET_FX_Exhaust",
+    "SOCKET_FX_MG",
+    "SOCKET_FX_Muzzle"
+   ]
+  },
+  "clips": [],
+  "source": "NATO/Leopard2A7",
+  "note": ""
+ },
+ {
+  "key": "td",
+  "faction": "nato",
+  "file": "nato/td.glb",
+  "name": "M1134 Stryker ATGM",
+  "version": "0.1",
+  "tris": 14989,
+  "bytes": 1128260,
+  "size": [
+   7.37,
+   2.62,
+   4.3
+  ],
+  "nodes": {
+   "hull": "Hull",
+   "turret": "Turret",
+   "gun": null,
+   "rotors": [],
+   "anim": [],
+   "sockets": [
+    "SOCKET_FX_Damage",
+    "SOCKET_FX_Dust_L",
+    "SOCKET_FX_Dust_R",
+    "SOCKET_FX_Exhaust",
+    "SOCKET_Light_Head_L",
+    "SOCKET_Light_Head_R"
+   ]
+  },
+  "clips": [],
+  "source": "NATO/M1134_ATGM"
+ },
+ {
+  "key": "apc",
+  "faction": "russia",
+  "file": "russia/apc.glb",
+  "name": "BTR-82A",
+  "version": "0.1",
+  "tris": 14987,
+  "bytes": 1137768,
+  "size": [
+   8.13,
+   2.8,
+   4.15
+  ],
+  "nodes": {
+   "hull": "Hull",
+   "turret": "Turret",
+   "gun": "Gun",
+   "rotors": [],
+   "anim": [],
+   "sockets": [
+    "SOCKET_FX_Damage",
+    "SOCKET_FX_Dust_L",
+    "SOCKET_FX_Dust_R",
+    "SOCKET_FX_Exhaust",
+    "SOCKET_FX_Muzzle",
+    "SOCKET_Light_Head_L",
+    "SOCKET_Light_Head_R"
+   ]
+  },
+  "clips": [],
+  "source": "RU/BTR82A",
+  "note": ""
+ },
+ {
+  "key": "arty",
+  "faction": "russia",
+  "file": "russia/arty.glb",
+  "name": "2S19 Msta-S",
+  "version": "0.1",
+  "tris": 14997,
+  "bytes": 919876,
+  "size": [
+   11.36,
+   3.48,
+   4.32
+  ],
+  "nodes": {
+   "hull": "Hull",
+   "turret": "Turret",
+   "gun": "Gun",
+   "rotors": [],
+   "anim": [],
+   "sockets": [
+    "SOCKET_FX_Damage",
+    "SOCKET_FX_Dust_L",
+    "SOCKET_FX_Dust_R",
+    "SOCKET_FX_Exhaust",
+    "SOCKET_FX_MG",
+    "SOCKET_FX_Muzzle"
+   ]
+  },
+  "clips": [],
+  "source": "RU/2S19_Msta",
+  "note": ""
+ },
+ {
+  "key": "caesar",
+  "faction": "russia",
+  "file": "russia/caesar.glb",
+  "name": "2S43 Malva",
+  "version": "0.1",
+  "tris": 13058,
+  "bytes": 945060,
+  "size": [
+   12.28,
+   3.34,
+   3.38
+  ],
+  "nodes": {
+   "hull": "Hull",
+   "turret": null,
+   "gun": "Gun",
+   "rotors": [],
+   "anim": [],
+   "sockets": [
+    "SOCKET_FX_Damage",
+    "SOCKET_FX_Dust_L",
+    "SOCKET_FX_Dust_R",
+    "SOCKET_FX_Exhaust",
+    "SOCKET_FX_Muzzle",
+    "SOCKET_Light_Head_L",
+    "SOCKET_Light_Head_R"
+   ]
+  },
+  "clips": [],
+  "source": "RU/2S43_Malva",
+  "note": ""
+ },
+ {
+  "key": "heavy",
+  "faction": "russia",
+  "file": "russia/heavy.glb",
+  "name": "T-14 Armata",
+  "version": "0.1",
+  "tris": 14996,
+  "bytes": 1086520,
+  "size": [
+   11.06,
+   3.72,
+   4.4
+  ],
+  "nodes": {
+   "hull": "Hull",
+   "turret": "Turret",
+   "gun": "Gun",
+   "rotors": [],
+   "anim": [],
+   "sockets": [
+    "SOCKET_FX_Damage",
+    "SOCKET_FX_Dust_L",
+    "SOCKET_FX_Dust_R",
+    "SOCKET_FX_Exhaust",
+    "SOCKET_FX_MG",
+    "SOCKET_FX_Muzzle"
+   ]
+  },
+  "clips": [],
+  "source": "RU/T14_Armata",
+  "note": ""
+ },
+ {
+  "key": "ifv",
+  "faction": "russia",
+  "file": "russia/ifv.glb",
+  "name": "BMP-3",
+  "version": "0.1",
+  "tris": 14998,
+  "bytes": 941588,
+  "size": [
+   7.35,
+   3.15,
+   4.04
+  ],
+  "nodes": {
+   "hull": "Hull",
+   "turret": "Turret",
+   "gun": "Gun",
+   "rotors": [],
+   "anim": [],
+   "sockets": [
+    "SOCKET_FX_Damage",
+    "SOCKET_FX_Dust_L",
+    "SOCKET_FX_Dust_R",
+    "SOCKET_FX_Exhaust",
+    "SOCKET_FX_Muzzle"
+   ]
+  },
+  "clips": [],
+  "source": "RU/BMP3",
+  "note": ""
+ },
+ {
+  "key": "inf",
+  "faction": "russia",
+  "file": "nato/inf.glb",
+  "name": "Rifleman (NATO V0.3 base, temporary for RU/CN)",
+  "version": "0.3",
+  "tris": 4527,
+  "bytes": 1064768,
+  "size": [
+   0.6,
+   0.95,
+   1.85
+  ],
+  "skinned": true,
+  "nodes": {
+   "turret": null,
+   "gun": null,
+   "rotors": [],
+   "anim": []
+  },
+  "clips": [
+   "idle",
+   "run",
+   "fire",
+   "kneel",
+   "prone",
+   "death",
+   "kneel_fire"
+  ],
+  "loop": {
+   "idle": true,
+   "run": true,
+   "fire": true,
+   "kneel": true,
+   "prone": true,
+   "death": false,
+   "kneel_fire": true
+  },
+  "source": "NATO/Soldier_Rifleman",
+  "note": "in-place clips, 30 fps; rifle skinned to bone weapon_r; keys aligned with src/config.js"
+ },
+ {
+  "key": "mlrs",
+  "faction": "russia",
+  "file": "russia/mlrs.glb",
+  "name": "BM-30 Smerch",
+  "version": "0.1",
+  "tris": 12428,
+  "bytes": 931560,
+  "size": [
+   12.43,
+   2.9,
+   2.83
+  ],
+  "nodes": {
+   "hull": "Hull",
+   "turret": null,
+   "gun": null,
+   "rotors": [],
+   "anim": [],
+   "sockets": [
+    "SOCKET_FX_Damage",
+    "SOCKET_FX_Dust_L",
+    "SOCKET_FX_Dust_R",
+    "SOCKET_FX_Exhaust",
+    "SOCKET_FX_Launch",
+    "SOCKET_Light_Head_L",
+    "SOCKET_Light_Head_R"
+   ]
+  },
+  "clips": [],
+  "source": "RU/BM30_Smerch",
+  "note": ""
+ },
+ {
+  "key": "recon",
+  "faction": "russia",
+  "file": "russia/recon.glb",
+  "name": "BRDM-2",
+  "version": "0.1",
+  "tris": 10368,
+  "bytes": 803308,
+  "size": [
+   6.17,
+   2.32,
+   2.49
+  ],
+  "nodes": {
+   "hull": "Hull",
+   "turret": "Turret",
+   "gun": "Gun",
+   "rotors": [],
+   "anim": [],
+   "sockets": [
+    "SOCKET_FX_Damage",
+    "SOCKET_FX_Dust_L",
+    "SOCKET_FX_Dust_R",
+    "SOCKET_FX_Exhaust",
+    "SOCKET_FX_Muzzle",
+    "SOCKET_Light_Head_L",
+    "SOCKET_Light_Head_R"
+   ]
+  },
+  "clips": [],
+  "source": "RU/BRDM2",
+  "note": ""
+ },
+ {
+  "key": "spaa",
+  "faction": "russia",
+  "file": "russia/spaa.glb",
+  "name": "Pantsir-S1",
+  "version": "0.1",
+  "tris": 12882,
+  "bytes": 951436,
+  "size": [
+   12.33,
+   3.2,
+   3.68
+  ],
+  "nodes": {
+   "hull": "Hull",
+   "turret": "Turret",
+   "gun": "Gun",
+   "rotors": [],
+   "anim": [],
+   "sockets": [
+    "SOCKET_FX_Damage",
+    "SOCKET_FX_Dust_L",
+    "SOCKET_FX_Dust_R",
+    "SOCKET_FX_Exhaust",
+    "SOCKET_FX_Muzzle",
+    "SOCKET_Light_Head_L",
+    "SOCKET_Light_Head_R"
+   ]
+  },
+  "clips": [],
+  "source": "RU/Pantsir_S1",
+  "note": ""
+ },
+ {
+  "key": "supply",
+  "faction": "russia",
+  "file": "russia/supply.glb",
+  "name": "KamAZ cargo",
+  "version": "0.1",
+  "tris": 9788,
+  "bytes": 765796,
+  "size": [
+   8.43,
+   3.14,
+   3.53
+  ],
+  "nodes": {
+   "hull": "Hull",
+   "turret": null,
+   "gun": null,
+   "rotors": [],
+   "anim": [],
+   "sockets": [
+    "SOCKET_FX_Damage",
+    "SOCKET_FX_Dust_L",
+    "SOCKET_FX_Dust_R",
+    "SOCKET_FX_Exhaust",
+    "SOCKET_Light_Head_L",
+    "SOCKET_Light_Head_R"
+   ]
+  },
+  "clips": [],
+  "source": "RU/KamAZ_Cargo",
+  "note": ""
+ },
+ {
+  "key": "supply_fuel",
+  "faction": "russia",
+  "file": "russia/supply_fuel.glb",
+  "name": "KamAZ fuel",
+  "version": "0.1",
+  "tris": 10142,
+  "bytes": 773188,
+  "size": [
+   8.43,
+   3.14,
+   3.53
+  ],
+  "nodes": {
+   "hull": "Hull",
+   "turret": null,
+   "gun": null,
+   "rotors": [],
+   "anim": [],
+   "sockets": [
+    "SOCKET_FX_Damage",
+    "SOCKET_FX_Dust_L",
+    "SOCKET_FX_Dust_R",
+    "SOCKET_FX_Exhaust",
+    "SOCKET_Light_Head_L",
+    "SOCKET_Light_Head_R"
+   ]
+  },
+  "clips": [],
+  "source": "RU/KamAZ_Fuel",
+  "game_key": null,
+  "note": "extra variant, not a game key in src/config.js"
+ },
+ {
+  "key": "tank",
+  "faction": "russia",
+  "file": "russia/tank.glb",
+  "name": "T-90M",
+  "version": "0.1",
+  "tris": 14995,
+  "bytes": 1044448,
+  "size": [
+   9.89,
+   3.59,
+   3.9
+  ],
+  "nodes": {
+   "hull": "Hull",
+   "turret": "Turret",
+   "gun": "Gun",
+   "rotors": [],
+   "anim": [],
+   "sockets": [
+    "SOCKET_FX_Damage",
+    "SOCKET_FX_Dust_L",
+    "SOCKET_FX_Dust_R",
+    "SOCKET_FX_Exhaust",
+    "SOCKET_FX_MG",
+    "SOCKET_FX_Muzzle"
+   ]
+  },
+  "clips": [],
+  "source": "RU/T90M",
+  "note": ""
+ }
+]
