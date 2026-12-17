@@ -1,6 +1,7 @@
 // Vrais modèles (GLB faits sous Blender) : chargés depuis models/manifest.json.
 // Une unité ou un bâtiment sans modèle garde sa forme procédurale.
 import { G } from './state.js';
+import { UNITS, BUILDINGS } from './config.js';
 
 export const MODELS = {};   // 'nato/tank' -> { scene, clips, entry, ext, scale }
 let tried = false, cloneSkinned = null;
@@ -21,15 +22,16 @@ export async function loadModels(onProgress = () => {}) {
   const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
   const loader = new GLTFLoader();
   cloneSkinned = (await import('three/addons/utils/SkeletonUtils.js')).clone;
-  let done = 0;
+  let done = 0; const cache = {};
+  list = list.filter(e => UNITS[e.key] || BUILDINGS[e.key]);
   await Promise.allSettled(list.map(async (e) => {
     try {
       const file = e.file.startsWith('models/') ? e.file : 'models/' + e.file;
-      const g = await loader.loadAsync(file);
+      const g = await (cache[file] ||= loader.loadAsync(file));
       const scene = g.scene;
       scene.traverse(o => {
         if (/^(UCX|SOCKET|COL)_/i.test(o.name)) { o.visible = false; return; }
-        if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; if (o.material) { o.material.vertexColors = false; o.material.envMapIntensity = 0.6; } }
+        if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; if (o.material) { o.material.vertexColors = false; o.material.metalness = Math.min(o.material.metalness, 0.15); o.material.roughness = Math.max(o.material.roughness, 0.75); if (!o.material.userData.fe) { o.material.userData.fe = 1; o.material.color.multiplyScalar(1.15); } } }
       });
       scene.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(scene), sz = box.getSize(new THREE.Vector3());
@@ -74,7 +76,7 @@ export function realUnit(faction, kind, proc) {
       if (tur) was.remove(tur);
       ext = hExtent(hullNode); if (tur) was.add(tur);
     }
-    M.scale = hExtent(ref) / ext;
+    M.scale = hExtent(ref) / ext * 0.85;
   }
   const g = new THREE.Group();
   const inner = M.scene.clone(true);
